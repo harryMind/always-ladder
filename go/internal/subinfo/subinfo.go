@@ -38,7 +38,8 @@ func ParseUserinfo(header string) map[string]any {
 	return out
 }
 
-func pickHeader(h http.Header) string {
+// PickHeader 从响应头中提取 subscription-userinfo（大小写与下划线不敏感）。
+func PickHeader(h http.Header) string {
 	if h == nil {
 		return ""
 	}
@@ -82,7 +83,7 @@ func FetchInfo(rawURL string, ports []int, timeout time.Duration) map[string]any
 		if err != nil {
 			continue
 		}
-		raw := pickHeader(resp.Header)
+		raw := PickHeader(resp.Header)
 		resp.Body.Close()
 		info := ParseUserinfo(raw)
 		if info != nil {

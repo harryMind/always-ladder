@@ -17,321 +17,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ladder · 代理控制台</title>
 <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="%23176C6B"/><path d="M9 25V7M23 25V7M9 12h14M9 19h14" stroke="%23fff" stroke-width="2.6" stroke-linecap="round"/></svg>'>
-<style>
-/* ladder 桌面端 · Windows 11 Fluent 设计语言
-   原生窗口由 pywebview 提供；客户区按桌面控件密度与语义色重做 */
-:root{
-  --bg:#F3F3F3; --layer:#FBFBFB; --card:#FFFFFF;
-  --line:#E5E5E5; --line-soft:#EDEDED;
-  --ink-1:#1B1B1B; --ink-2:#454545; --ink-3:#5D5D5D;
-  --hover:#F5F5F5; --pressed:#EBEBEB; --sel:#EBF3FB;
-  --ctl:#FDFDFD; --ctl-border:#D1D1D1;
-  --accent:#0067C0; --accent-dark:#005BA8; --accent-ink:#005FB8;
-  --ok:#0E700E; --ok-bg:#DFF6DD;
-  --warn:#9D5D00; --warn-bg:#FFF4CE;
-  --bad:#C42B1C; --bad-bg:#FDE7E9;
-  --mut-bg:#F0F0F0;
-  --focus:#005FB8;
-  --r:4px; --r-card:8px; --r-tag:3px;
-  --shadow:0 2px 4px rgba(0,0,0,.06);
-  --shadow-pop:0 8px 16px rgba(0,0,0,.14);
-  --font:"Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
-  --mono:"Cascadia Code","Consolas","Courier New",monospace;
-}
-@media (prefers-color-scheme:dark){
-  :root{
-    --bg:#202020; --layer:#2B2B2B; --card:#2B2B2B;
-    --line:#383838; --line-soft:#333333;
-    --ink-1:#E5E5E5; --ink-2:#C8C8C8; --ink-3:#9A9A9A;
-    --hover:#323232; --pressed:#383838; --sel:#2D3A46;
-    --ctl:#2D2D2D; --ctl-border:#454545;
-    --accent:#4CC2FF; --accent-dark:#47B1E8; --accent-ink:#4CC2FF;
-    --ok:#6CCB5F; --ok-bg:#1E3A1E;
-    --warn:#FCE100; --warn-bg:#433519;
-    --bad:#FF99A4; --bad-bg:#442726;
-    --mut-bg:#323232;
-    --focus:#4CC2FF;
-    --shadow:0 2px 4px rgba(0,0,0,.3);
-    --shadow-pop:0 8px 16px rgba(0,0,0,.45);
-  }
-}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink-1);font:13px/1.45 var(--font);
-  -webkit-font-smoothing:antialiased;overflow:hidden}
-::selection{background:var(--sel)}
-:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:var(--ctl-border);border-radius:5px;border:2px solid transparent;background-clip:content-box}
-::-webkit-scrollbar-thumb:hover{background:var(--ink-3);border:2px solid transparent;background-clip:content-box}
-.num{font-variant-numeric:tabular-nums}
-.mono,.iso,.url{font-family:var(--mono)}
-.small{font-size:11.5px}
-.mut{color:var(--ink-3)}
-.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-.lat-fast{color:var(--ok)}.lat-good{color:var(--accent-ink)}.lat-mid{color:var(--warn)}.lat-slow{color:var(--bad)}
-.sp{flex:1}
-.ic{width:16px;height:16px;flex:none}
-
-
-/* ── 状态栏 ── */
-.statusbar{grid-column:2;grid-row:2;height:26px;
-  display:flex;align-items:stretch;background:var(--layer);border-top:1px solid var(--line);
-  font-size:11.5px;color:var(--ink-3)}
-.sb{display:inline-flex;align-items:center;padding:0 10px;border-right:1px solid var(--line-soft);white-space:nowrap}
-.sb.sp{border-right:0;flex:1}
-.sb:last-child{border-right:0}
-
-/* ── 应用骨架：导航窗格 + 内容 ── */
-.app{display:grid;grid-template-columns:216px 1fr;grid-template-rows:1fr 26px;height:100vh;padding:0}
-.side{grid-column:1;grid-row:1/3;display:flex;flex-direction:column;gap:2px;padding:12px 8px 8px;border-right:1px solid var(--line);overflow-y:auto}
-.brand{display:flex;gap:10px;align-items:center;padding:6px 8px 14px}
-.mark{width:28px;height:28px;border-radius:6px;background:var(--accent);display:grid;place-items:center;flex:none}
-.mark svg{width:16px;height:16px}
-.bt b{display:block;font-size:13.5px;font-weight:600;letter-spacing:.2px}
-.bt small{display:block;font-size:10.5px;color:var(--ink-3)}
-.side a{display:flex;align-items:center;gap:10px;height:44px;padding:0 10px;
-  border-radius:var(--r);color:var(--ink-2);text-decoration:none;cursor:pointer;position:relative;font-size:13px}
-.side a:hover{background:var(--hover)}
-.side a.on{background:var(--pressed);color:var(--ink-1);font-weight:600}
-.side a.on::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:2px;background:var(--accent)}
-.side a .ic{width:16px;height:16px;color:var(--ink-3)}
-.side a.on .ic{color:var(--accent-ink)}
-.foot{margin-top:auto;padding:10px 8px 4px;font-size:11px;color:var(--ink-3);display:grid;gap:4px}
-.foot .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px}
-.foot .dot.bad{background:var(--bad)}
-.foot a{display:inline;height:auto;padding:0;font-size:11px;color:var(--accent-ink)}
-.foot a:hover{background:transparent;text-decoration:underline}
-.ft{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.main{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0}
-.top{display:flex;align-items:center;gap:10px;height:46px;padding:0 16px;
-  background:var(--layer);border-bottom:1px solid var(--line)}
-.top h1{margin:0;font-size:17px;font-weight:600}
-.conn{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-3)}
-.conn i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
-.conn.down i{background:var(--bad)}
-.conn.stale i{background:var(--warn)}
-.demo-badge{font-size:11px;padding:1px 6px;border-radius:var(--r-tag);background:var(--warn-bg);color:var(--warn)}
-.body{flex:1;overflow-y:auto;padding:14px 16px 20px;scroll-behavior:smooth}
-
-/* ── 卡片 / 面板 ── */
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--shadow)}
-.panel>header{display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:1px solid var(--line-soft)}
-.panel>header h2{margin:0;font-size:13px;font-weight:600}
-.pad{padding:12px 14px}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px;box-shadow:var(--shadow)}
-.kpi .k{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--ink-3)}
-.kpi .v{font-size:21px;font-weight:600;line-height:1.3;margin-top:2px}
-.kpi .s{font-size:11px;color:var(--ink-3);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kpi.hero .v{color:var(--accent-ink)}
-.modebar{display:flex;align-items:center;gap:16px;padding:12px 14px;flex-wrap:wrap}
-.modebar .state .k{font-size:11.5px;color:var(--ink-3)}
-.modebar .state .v{font-size:15px;font-weight:600}
-.hint{font-size:11.5px;color:var(--ink-3);flex:1;min-width:220px}
-.seg{display:inline-flex;gap:2px}
-.seg button{border:0;background:transparent;color:var(--ink-2);font:12.5px var(--font);
-  height:28px;padding:0 12px;border-radius:var(--r);cursor:pointer}
-.seg button:hover{background:var(--hover)}
-.seg button.on{color:var(--accent-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
-.seg.sm button{height:26px;font-size:12px}
-.seg.solid{background:var(--pressed);border:1px solid var(--line);border-radius:6px;padding:3px;gap:3px}
-.seg.solid button{height:30px;border-radius:4px;font-weight:500}
-.seg.solid button.on{background:var(--accent);color:#fff;font-weight:600;box-shadow:none}
-.seg.solid button:not(.on):hover{background:var(--hover)}
-.pswitch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none;position:relative}
-.pswitch input{position:absolute;opacity:0;pointer-events:none}
-.pswitch .track{width:44px;height:22px;border-radius:11px;background:var(--ink-3);border:1px solid var(--ink-3);position:relative;transition:background .15s,border-color .15s;flex:none}
-.pswitch .thumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
-.pswitch input:checked + .track{background:var(--accent);border-color:var(--accent)}
-.pswitch input:checked + .track .thumb{left:24px}
-.pswitch:hover .track{filter:brightness(1.1)}
-.pswitch input:focus-visible + .track{outline:2px solid var(--accent);outline-offset:2px}
-.ptxt b{display:block;font-size:14px;font-weight:600}
-.ptxt small{display:block;font-size:11px;color:var(--ink-3)}
-.cap-providers{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
-.cap-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);padding:10px 12px;display:grid;gap:6px;align-content:start}
-.cap-card b{font-size:13px;font-weight:600}
-
-/* ── 链路 ── */
-.chain{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap;padding:12px 14px}
-.hop{border:1px solid var(--line);border-radius:6px;background:var(--layer);padding:6px 10px;max-width:210px}
-.hop .t{display:block;font-size:10.5px;color:var(--ink-3)}
-.hop .n{display:block;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hop.exit{border-color:var(--accent);color:var(--accent-ink)}
-.hop.direct{border-color:var(--bad);color:var(--bad)}
-.arr{align-self:center;color:var(--ink-3);display:inline-flex}
-.chain-foot{padding:0 14px 12px;font-size:11.5px;color:var(--ink-3)}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.regions{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;padding:12px 14px}
-.region{text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--card);
-  padding:9px 10px;cursor:pointer;font:12.5px var(--font);color:var(--ink-1)}
-.region:hover{background:var(--hover)}
-.region.on{border-color:var(--accent);background:var(--sel)}
-.region .iso{font-size:10.5px;color:var(--ink-3);margin-left:4px}
-.region .bar{height:3px;border-radius:2px;background:var(--line-soft);margin:6px 0 4px;overflow:hidden}
-.region .bar i{display:block;height:100%;background:var(--accent)}
-.kv{display:grid;grid-template-columns:150px 1fr;gap:5px 12px;margin:0}
-.kv dt{font-size:12px;color:var(--ink-3)}
-.kv dd{margin:0;font-size:12.5px;min-width:0;overflow-wrap:anywhere}
-.probe-bar{height:4px;border-radius:2px;background:var(--line-soft);margin-top:5px;overflow:hidden}
-.probe-bar i{display:block;height:100%;background:var(--accent)}
-
-/* ── 控件 ── */
-.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;
-  border:1px solid var(--ctl-border);border-radius:var(--r);background:var(--ctl);
-  color:var(--ink-1);font:12.5px var(--font);cursor:pointer;text-decoration:none}
-.btn:hover{background:var(--hover)}
-.btn:active{background:var(--pressed)}
-.btn:disabled{opacity:.5;cursor:default}
-.btn.sm{height:24px;padding:0 10px;font-size:12px}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
-.btn.primary:hover{background:var(--accent-dark)}
-.btn.danger{color:var(--bad);border-color:var(--bad)}
-.btn.danger:hover{background:var(--bad-bg)}
-.field{height:28px;border:1px solid var(--ctl-border);border-radius:var(--r);background:var(--ctl);
-  color:var(--ink-1);font:12.5px var(--font);padding:0 8px}
-.field:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-select.field{padding:0 6px}
-.grow{flex:1;min-width:160px}
-.lbl{font-size:11.5px;color:var(--ink-3)}
-.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px}
-.chip{border:1px solid var(--ctl-border);border-radius:var(--r);background:var(--ctl);
-  color:var(--ink-2);font:12px var(--font);height:24px;padding:0 10px;cursor:pointer;display:inline-flex;align-items:center}
-.chip:hover{background:var(--hover)}
-.chip.on{background:var(--sel);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
-.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
-.switch .tr{width:40px;height:20px;border-radius:10px;background:var(--ctl-border);position:relative;transition:background .15s;flex:none}
-.switch .tr::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--card);transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
-.switch.on .tr{background:var(--accent)}
-.switch.on .tr::after{left:23px;background:#fff}
-.switch .st{font-size:12.5px}
-.setrow{display:flex;align-items:center;gap:10px;padding:7px 0;flex-wrap:wrap;border-bottom:1px solid var(--line-soft)}
-.setrow:last-child{border-bottom:0}
-.setrow .k{width:148px;font-size:12.5px;color:var(--ink-3);flex:none}
-.explain{font-size:12px;line-height:1.8;color:var(--ink-2)}
-.explain b{color:var(--ink-1)}
-.subform{display:grid;gap:8px}
-.sub-item{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
-.sub-item .url{font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-/* ── 表格（资源管理器细节视图密度） ── */
-.hintline{font-size:11.5px;color:var(--ink-3);padding:6px 2px}
-.table-wrap{overflow:auto;max-height:calc(100vh - 220px)}
-table{width:100%;border-collapse:collapse}
-th{font-size:11.5px;font-weight:600;color:var(--ink-3);text-align:left;background:var(--layer);
-  height:32px;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:pointer;user-select:none}
-th .dir{color:var(--accent-ink);margin-left:3px}
-td{height:34px;padding:3px 10px;border-bottom:1px solid var(--line-soft);font-size:12.5px;vertical-align:middle}
-tbody tr:hover{background:var(--hover)}
-tbody tr.cur{background:var(--sel)}
-tbody tr.dim{opacity:.55}
-td.n,th.n{text-align:right}
-.sub2{display:block;font-size:10.5px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ai3{display:inline-flex;gap:5px}
-.ai3 b{font-weight:600}
-.ai3 .ok{color:var(--ok)} .ai3 .bad{color:var(--bad)} .ai3 .warn{color:var(--warn)} .ai3 .mut{color:var(--ink-3)}
-.tag{display:inline-block;padding:1px 6px;border-radius:var(--r-tag);font-size:11px;background:var(--ok-bg);color:var(--ok)}
-.tag.warn{background:var(--warn-bg);color:var(--warn)}
-.tag.bad{background:var(--bad-bg);color:var(--bad)}
-.tag.mut{background:var(--mut-bg);color:var(--ink-3)}
-.tag.acc{background:var(--sel);color:var(--accent-ink)}
-
-/* ── 日志 / 事件 ── */
-.logbox{font:11.5px/1.75 var(--mono);padding:10px 12px;max-height:calc(100vh - 240px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-.logbox .INFO{color:var(--ink-2)}
-.logbox .WARNING{color:var(--warn)}
-.logbox .ERROR,.logbox .CRITICAL{color:var(--bad)}
-.events{padding:6px 14px 12px}
-.ev{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:6px 0;border-bottom:1px solid var(--line-soft);font-size:12px}
-.ev:last-child{border-bottom:0}
-.ev .tr{color:var(--ink-3);font-family:var(--mono);font-size:11px}
-
-/* ── 空 / 加载 / 异常 ── */
-.empty,.errorbox{display:grid;place-items:center;gap:8px;padding:44px 20px;text-align:center;color:var(--ink-3)}
-.empty b,.errorbox b{color:var(--ink-1);font-size:14px}
-.empty p,.errorbox p{margin:0;font-size:12px;max-width:520px;line-height:1.7}
-.errorbox svg{width:36px;height:36px;color:var(--bad)}
-.skel{height:12px;border-radius:3px;margin:9px 14px;background:linear-gradient(90deg,var(--mut-bg),var(--hover),var(--mut-bg));background-size:200% 100%;animation:sh 1.4s linear infinite}
-@keyframes sh{to{background-position:-200% 0}}
-.bootnote{padding:0 14px 14px;font-size:11.5px;color:var(--ink-3)}
-
-/* ── 弹窗 / 通知 ── */
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:90;display:none}
-.scrim.on{display:block}
-.modal{position:fixed;z-index:91;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:min(560px,92vw);max-height:84vh;overflow:auto;display:none;
-  background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
-  box-shadow:var(--shadow-pop);padding:16px}
-.modal.on{display:block}
-.modal h3{margin:0 0 10px;font-size:16px;font-weight:600}
-.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-.toasts{position:fixed;right:12px;bottom:34px;z-index:95;display:grid;gap:8px;justify-items:end}
-.toast{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);
-  border-radius:6px;box-shadow:var(--shadow-pop);padding:8px 12px;font-size:12.5px;max-width:360px}
-.toast.ok{border-left-color:var(--ok)}
-.toast.bad{border-left-color:var(--bad)}
-.toast.warn{border-left-color:var(--warn)}
-
-/* ── 响应式（窗口窄档） ── */
-@media (max-width:1100px){
-  .kpis{grid-template-columns:repeat(3,1fr)}
-  .duo{grid-template-columns:1fr}
-  th.opt,td.opt{display:none}
-  .table-wrap{max-height:none}
-}
-@media (max-width:860px){
-  .app{grid-template-columns:52px 1fr}
-  .side a .label,.bt,.foot{display:none}
-  .side a{justify-content:center;padding:0}
-  .brand{justify-content:center;padding:6px 0 12px}
-  .kpis{grid-template-columns:repeat(2,1fr)}
-}
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
-  .body{scroll-behavior:auto}
-}
-:root{--bad-ink:var(--bad);--warn-ink:var(--warn)}
-.updbar{display:flex;align-items:center;gap:10px;padding:8px 12px;margin:0 0 12px;border:1px solid var(--accent);background:var(--sel);border-radius:var(--r-card)}
-.updbar.err{border-color:var(--bad);background:var(--bad-bg)}
-.updbar .uic{width:22px;height:22px;border-radius:var(--r);background:var(--accent);color:#fff;display:grid;place-items:center;font-size:12px;flex:none}
-.updbar.err .uic{background:var(--bad)}
-.updbar .utxt{display:flex;flex-direction:column;min-width:0}
-.updbar .utxt b{font-size:13px;font-weight:600}
-.updbar .utxt small{font-size:11.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44vw}
-.updbar .sp{flex:1}
-.updbar .uprog{width:120px;height:6px;border-radius:3px;background:var(--line);overflow:hidden;flex:none}
-.updbar .uprog i{display:block;height:100%;width:0;background:var(--accent)}
-.caprow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
-.caprow .sp{flex:1}
-.chip.cap{opacity:.85}
-.chip.cap.on{opacity:1}
-.spark{width:66px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
-.ubar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}
-.ubar i{display:block;height:100%;background:var(--accent)}
-.ubar.warn i{background:var(--warn)}
-.ubar.bad i{background:var(--bad)}
-.submeta{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:4px}
-.conn-tbl td{font-size:12px}
-.rule-hit{font-family:var(--font-mono,ui-monospace);font-size:11.5px}
-/* 规则行：整行可点开看流量与访问明细。
-   注意：不要覆盖 .setrow 的 border-bottom（.rule-head 也带 .setrow），
-   实测在 WebView2/Edge 下会触发渲染进程异常退出。 */
-.rule-item{border-bottom:1px solid var(--line-soft)}
-.rule-item:last-child{border-bottom:0}
-.rule-head{cursor:pointer}
-.rule-head:hover{background:var(--hover)}
-.rule-head .caret{width:12px;flex:none;color:var(--ink-3);font-size:11px}
-.rule-head .rs{white-space:nowrap}
-.rule-detail{padding:2px 0 10px 22px}
-.rule-kv{display:flex;gap:18px;flex-wrap:wrap;padding:4px 0 8px}
-.rule-kv>div{display:flex;flex-direction:column;gap:2px}
-.rule-kv b{font-size:13px;font-weight:600}
-.rule-detail .conn-tbl th{font-size:11px}
-</style>
+<link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div class="app">
@@ -369,6 +55,7 @@ td.n,th.n{text-align:right}
         <button class="btn sm" data-go="error">异常态</button>
       </span>
       <span class="conn" id="conn"><i></i><span id="connText">连接中</span></span>
+      <button class="btn sm" id="bTheme" title="切换外观主题（跟随系统 / 浅色 / 深色）">主题</button>
       <button class="btn sm" id="bRefresh" title="立即刷新（快捷键 R）"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z"/></svg>刷新</button>
     </header>
 
@@ -413,15 +100,15 @@ td.n,th.n{text-align:right}
             <button data-arm="rule">规则分流</button><button data-arm="global">全局代理</button><button data-arm="tun">TUN 透明</button>
           </div>
           <div class="hint" id="modeHint"></div>
+          <button class="btn sm" id="bCopyEnv" title="一键复制终端代理环境变量（PowerShell / CMD / Bash）">复制终端代理</button>
         </div>
 
         <div class="kpis" style="margin-top:14px">
           <div class="kpi hero"><div class="k"><span>当前出口</span><span id="kLatency" class="num"></span></div>
             <div class="v num" id="kExit">—</div><div class="s" id="kExitSub">—</div></div>
           <div class="kpi"><div class="k">内核</div><div class="v" id="kKernel">—</div><div class="s" id="kKernelSub"></div></div>
-          <div class="kpi"><div class="k">TUN 透明分流</div><div class="v" id="kTun">—</div><div class="s" id="kTunSub"></div></div>
+          <div class="kpi"><div class="k">流量接管</div><div class="v" id="kTun">—</div><div class="s" id="kTunSub"></div></div>
           <div class="kpi"><div class="k">守护</div><div class="v" id="kGuard">—</div><div class="s" id="kGuardSub"></div></div>
-          <div class="kpi"><div class="k">agy-cli</div><div class="v" id="kAgy">—</div><div class="s" id="kAgySub"></div></div>
         </div>
 
         <div class="kpis" style="margin-top:10px">
@@ -434,7 +121,7 @@ td.n,th.n{text-align:right}
         <div class="panel" style="margin-top:14px">
           <header><h2>当前链路</h2><span class="sp"></span><span class="small mut" id="chainStrategy"></span></header>
           <div class="chain" id="chainLive">
-            <span class="hop"><span class="t">应用</span><span class="n">agy / 浏览器</span></span>
+            <span class="hop"><span class="t">应用</span><span class="n">本机应用 / 浏览器</span></span>
             <span class="arr"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></span>
             <span class="hop"><span class="t">TUN</span><span class="n" id="hopTun">—</span></span>
             <span class="arr"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></span>
@@ -447,7 +134,7 @@ td.n,th.n{text-align:right}
             <span class="hop exit"><span class="t">出口</span><span class="n" id="hopExit">—</span></span>
           </div>
           <div class="chain" id="chainDirect" hidden>
-            <span class="hop"><span class="t">应用</span><span class="n">agy / 浏览器</span></span>
+            <span class="hop"><span class="t">应用</span><span class="n">本机应用 / 浏览器</span></span>
             <span class="arr"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></span>
             <span class="hop direct"><span class="t">直连</span><span class="n">代理已关闭 · 不经节点</span></span>
             <span class="arr"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M221.66,133.66l-72,72a8,8,0,0,1-11.32-11.32L196.69,136H40a8,8,0,0,1,0-16H196.69L138.34,61.66a8,8,0,0,1,11.32-11.32l72,72A8,8,0,0,1,221.66,133.66Z"/></svg></span>
@@ -457,30 +144,46 @@ td.n,th.n{text-align:right}
         </div>
 
         <div class="duo" style="margin-top:14px">
-          <div class="panel">
-            <header><h2>地区概览</h2><span class="sp"></span><span class="small mut">点击卡片选定生效地区</span></header>
+          <div class="panel sel-panel" id="panelRegion">
+            <header>
+              <h2>按地区选择</h2>
+              <span class="tag" id="regionModeBadge">生效中</span>
+              <span class="sp"></span>
+              <button class="btn sm" id="bRegionAuto" title="由系统自动选择健康节点最多的地区">自动选最优地区</button>
+              <button class="btn sm" id="bProbeDelay" title="测试全部节点的延迟与纯净度（直连状态下也可测试）">全部测延迟</button>
+            </header>
+            <div class="sel-sub">
+              <span>按地区分类交由选择器按健康度自动择优（与右侧「手动选节点」互斥）</span>
+            </div>
             <div class="regions" id="regionCards"></div>
             <div class="empty" id="regionEmpty" hidden>
               <b>还没有任何节点</b><p>添加一条机场订阅后，这里会按出口国家分组展示健康度。</p>
               <button class="btn primary" data-goto="subs">去添加订阅</button>
             </div>
+            <div class="probe-strip" id="probeStrip" hidden>
+              <div style="display:flex;justify-content:space-between;gap:8px"><span id="pProgress">探测中…</span><span class="small mut" id="pProfiles"></span></div>
+              <div class="probe-bar"><i id="pBar" style="width:0%"></i></div>
+            </div>
           </div>
-          <div class="panel">
-            <header><h2>守护与探测</h2><span class="sp"></span><span class="tag mut" id="probeState">空闲</span></header>
-            <div class="pad">
-              <dl class="kv">
-                <dt>守护</dt><dd id="gMsg">—</dd>
-                <dt>国外探针</dt><dd id="gForeign">—</dd>
-                <dt>国内直连</dt><dd id="gCn">—</dd>
-                <dt>探测进度</dt><dd><span id="pProgress">—</span><div class="probe-bar"><i id="pBar" style="width:0%"></i></div></dd>
-                <dt>已画像</dt><dd id="pProfiles">—</dd>
-                <dt>下次探测</dt><dd id="pNext">—</dd>
-                <dt>兼容口 10090</dt><dd id="gLegacy">—</dd>
-              </dl>
-              <div style="display:flex;gap:8px;margin-top:12px">
-                <button class="btn sm" id="bProbeAll">全量探测</button>
-                <button class="btn sm" id="bProbeRegion">探测当前地区</button>
-              </div>
+          <div class="panel sel-panel" id="panelManual">
+            <header>
+              <h2>手动选节点</h2>
+              <span class="tag mut" id="manualModeBadge">未启用</span>
+              <span class="sp"></span>
+              <span class="small mut" id="manualCount"></span>
+            </header>
+            <div class="sel-sub">
+              <span>直接指定任意节点作为出口；点击卡片选用，点击右上角延迟数字可单独测延迟与纯净度</span>
+            </div>
+            <div class="manual-bar">
+              <select class="field" id="mRegion" style="width:110px" aria-label="按地区筛选节点"><option value="">全部地区</option></select>
+              <input class="field grow" id="mSearch" type="text" placeholder="搜索节点名 / IP…" aria-label="搜索节点">
+              <button type="button" class="chip" id="bMFavOnly" title="仅显示已星标收藏的节点">★ 收藏</button>
+            </div>
+            <div class="mnodes" id="manualCards"></div>
+            <div class="load-more" id="manualMore" hidden><button type="button" class="btn sm" id="bManualMore">展开更多</button></div>
+            <div class="empty" id="manualEmpty" hidden>
+              <b>暂无可选节点</b><p>添加订阅并加载节点后，可直接在这里点选单个节点。</p>
             </div>
           </div>
         </div>
@@ -491,14 +194,10 @@ td.n,th.n{text-align:right}
             <a class="btn sm" href="https://cdnping.org/ip" target="_blank" rel="noopener" title="新标签页打开 cdnping.org/ip，第三方复核当前浏览器出口 IP 纯净度">cdnping 查询 ↗</a>
             <button class="btn sm primary" id="bAudit">运行体检</button></header>
           <div class="pad">
+            <div id="auditOverview"></div>
             <dl class="kv" id="auditRows" style="grid-template-columns:150px 1fr"></dl>
-            <p class="small mut" style="margin-top:10px;line-height:1.8">WebRTC 与浏览器往返由本页实测（STUN 候选 + Cloudflare meta 的 clientTcpRtt）；机房 / 代理标记 / 时区 / 中转同时参考服务端画像。体检经当前浏览器出口执行：代理开启时即代理出口，直连时即本机真实出口。「cdnping 查询」新标签页打开 cdnping.org/ip，由第三方站点复核同一出口的纯净度。</p>
+            <p class="small mut" style="margin-top:10px;line-height:1.8">评分从满分 100 起步按各项风险扣分（最低 10 分）；WebRTC 与浏览器往返由本页实测，IP 属地、机房、代理标记、时区与中转综合服务端与实时情报展示。体检经当前出口执行：代理开启时为代理出口，直连时为本机真实出口。</p>
           </div>
-        </div>
-
-        <div class="panel" style="margin-top:14px">
-          <header><h2>事件时间线</h2><span class="sp"></span><span class="small mut" id="evCount"></span></header>
-          <div class="events" id="events"></div>
         </div>
       </section>
 
@@ -510,21 +209,9 @@ td.n,th.n{text-align:right}
           <span class="lbl">订阅</span>
           <select class="field" id="fSub" style="min-width:170px"><option value="">全部订阅</option></select>
           <input class="field grow" id="fSearch" type="text" placeholder="搜索节点名 / IP / ISP" aria-label="搜索节点">
-          <span class="lbl">策略</span>
-          <span class="seg sm" id="strategySeg"><button data-s="stable">稳定优先</button><button data-s="fast">延迟优先</button></span>
-          <span class="lbl">选择</span>
-          <span class="seg sm" id="selSeg"><button data-sel="auto">自动选</button><button data-sel="manual">手动选</button></span>
-          <span class="lbl">必须放行</span>
-          <span class="chip" data-k="requireGoogle" role="switch" tabindex="0">Google</span>
-          <span class="chip" data-k="requireCodex" role="switch" tabindex="0">Codex</span>
-          <span class="chip" data-k="requireClaude" role="switch" tabindex="0">Claude</span>
-          <span class="chip" data-k="allowHosting" role="switch" tabindex="0">允许机房 IP</span>
-          <span class="chip" data-k="extHard" role="switch" tabindex="0">外部情报硬淘汰</span>
           <div class="caprow">
-            <span class="lbl">能力筛选</span>
-            <span class="chip cap" data-cap="google" role="switch" tabindex="0" title="只看 Google 探针放行的节点">Google 可用</span>
-            <span class="chip cap" data-cap="codex" role="switch" tabindex="0" title="只看 Codex 探针放行的节点">Codex 可用</span>
-            <span class="chip cap" data-cap="claude" role="switch" tabindex="0" title="只看 Claude 探针放行的节点">Claude 可用</span>
+            <span class="lbl">筛选</span>
+            <span class="chip cap" data-cap="fav" role="switch" tabindex="0" title="仅显示星标收藏节点">★ 收藏</span>
             <span class="chip cap" data-cap="resi" role="switch" tabindex="0" title="非机房 IP（家宽/移动网络）">家宽</span>
             <span class="chip cap" data-cap="pure" role="switch" tabindex="0" title="纯净度判定为「纯净」">纯净</span>
             <span class="chip cap" data-cap="fast" role="switch" tabindex="0" title="延迟低于 150ms">低延迟</span>
@@ -536,7 +223,7 @@ td.n,th.n{text-align:right}
           </div>
         </div>
         <div class="hintline" id="nodeHint" style="margin-top:10px"></div>
-        <div class="small" style="margin-top:6px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="mut">延迟分档</span><span class="lat-fast">快 &lt;100ms</span><span class="lat-good">良 100–199ms</span><span class="lat-mid">中 200–399ms</span><span class="lat-slow">慢 ≥400ms / 超时</span><button class="btn sm" id="bProbeNodes" style="margin-left:auto" title="触发全量探测周期，延迟/纯净度逐行刷新">重测延迟</button></div>
+        <div class="small" style="margin-top:6px;display:flex;gap:14px;align-items:center;flex-wrap:wrap"><span class="mut">延迟分档</span><span class="lat-fast">快 &lt;100ms</span><span class="lat-good">良 100–199ms</span><span class="lat-mid">中 200–399ms</span><span class="lat-slow">慢 ≥400ms / 超时</span><span class="mut">（点击单行延迟数字可单独测延迟与纯净度）</span><button class="btn sm" id="bProbeNodes" style="margin-left:auto" title="测试全部节点的延迟与纯净度，逐行刷新">全部测试（延迟+纯净度）</button></div>
         <div class="panel" style="margin-top:8px">
           <div class="table-wrap">
             <table id="nodeTable" aria-label="节点矩阵">
@@ -545,15 +232,15 @@ td.n,th.n{text-align:right}
                 <th data-k="exitIp" class="opt">出口 IP / ISP</th>
                 <th data-k="latencyMs" style="text-align:right">延迟</th>
                 <th data-k="speedMbps" class="opt" style="text-align:right" title="按需测速得到的带宽">带宽</th>
-                <th data-k="google">AI 放行</th>
                 <th data-k="purity" class="opt">纯净度</th>
                 <th data-k="okStreak" class="opt" style="text-align:right">连续成功</th>
-                <th class="opt" title="最近探测的延迟走势，断点表示当次超时">趋势</th>
-                <th data-k="alive">状态</th><th style="width:76px">选用</th>
+                <th data-k="avg1h" class="opt" style="text-align:right" title="最近 1 小时延迟平均值（中途超时按 10000 ms 计入以拉大平均）">近1h均值</th>
+                <th data-k="alive">状态</th>
               </tr></thead>
               <tbody id="nodeBody"></tbody>
             </table>
           </div>
+          <div class="load-more" id="nodeMore" hidden><button type="button" class="btn sm" id="bNodeMore">加载更多</button></div>
           <div class="empty" id="nodeEmpty" hidden>
             <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M230.91,172A8,8,0,0,1,228,182.91l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,36,169.09l92,53.65,92-53.65A8,8,0,0,1,230.91,172ZM220,121.09l-92,53.65L36,121.09A8,8,0,0,0,28,134.91l96,56a8,8,0,0,0,8.06,0l96-56A8,8,0,1,0,220,121.09ZM24,80a8,8,0,0,1,4-6.91l96-56a8,8,0,0,1,8.06,0l96,56a8,8,0,0,1,0,13.82l-96,56a8,8,0,0,1-8.06,0l-96-56A8,8,0,0,1,24,80Zm23.88,0L128,126.74,208.12,80,128,33.26Z"/></svg>
             <b id="nodeEmptyTitle">没有节点</b>
@@ -581,7 +268,7 @@ td.n,th.n{text-align:right}
               <tbody id="capBody"></tbody>
             </table>
           </div>
-          <div class="empty" id="capEmpty"><b>还没有模型调用会话</b><p>agy / 浏览器等程序调用 OpenAI、Gemini、Claude 时，会话会实时出现在这里；也可点上方厂商卡的「探针」主动测连通。</p></div>
+          <div class="empty" id="capEmpty"><b>还没有模型调用会话</b><p>本地应用或浏览器调用 OpenAI、Gemini、Claude 时，会话会实时出现在这里；也可点上方厂商卡的「探针」主动测连通。</p></div>
         </div>
       </section>
 
@@ -590,40 +277,66 @@ td.n,th.n{text-align:right}
         <div class="panel">
           <header><h2>活跃连接</h2><span class="sp"></span>
             <span class="small mut" id="connCount"></span>
+            <button class="btn sm danger" id="bConnCloseAll" title="断开全部活跃连接（改规则或切节点后让长连接立即重新走新链路）">断开全部</button>
             <button class="btn sm" id="bConnRefresh">刷新</button></header>
-          <div class="hint" style="padding:0 16px 10px">每条连接显示它命中的分流规则与最终走的链路；按流量降序。内核未运行时列表为空。</div>
+          <div class="hint" style="padding:0 16px 10px">每条连接显示命中的分流规则与实际链路；右侧可一键将该域名加入「直连 / 代理 / 拦截」并立即断开重连。</div>
           <div class="table-wrap">
             <table class="conn-tbl" aria-label="活跃连接与规则命中">
               <thead><tr>
                 <th>主机</th><th class="opt">进程</th><th style="text-align:right">端口</th>
                 <th>命中规则</th><th>链路</th>
                 <th style="text-align:right">下行</th><th style="text-align:right">上行</th>
+                <th style="text-align:right">快捷操作</th>
               </tr></thead>
               <tbody id="connBody"></tbody>
             </table>
           </div>
           <div class="empty" id="connEmpty" hidden>
             <b>当前没有活跃连接</b>
-            <p>代理开启后，浏览器或 agy 发起的连接会实时出现在这里，并显示命中了哪条分流规则。</p>
+            <p>代理开启后，浏览器或本地应用发起的连接会实时出现在这里，并显示命中了哪条分流规则。</p>
           </div>
         </div>
-        <div class="panel">
+        <div class="panel" style="margin-top:14px">
+          <header><h2>分场景多出口分流（策略组）</h2><span class="sp"></span><span class="small mut">按业务场景指定独立地区或节点，未启用时走默认 PROXY</span></header>
+          <div class="pad">
+            <div class="sc-grid" id="scenarioGrid"></div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:14px">
+          <header><h2>常用规则集一键开关 &amp; 自定义规则集</h2><span class="sp"></span><span class="small mut">改完自动热重载内核</span></header>
+          <div class="pad">
+            <div class="preset-grid" id="presetGrid"></div>
+            <div class="setrow" style="margin-top:6px">
+              <input class="field" id="iRpName" placeholder="规则集名称" style="width:130px" aria-label="规则集名称">
+              <input class="field grow" id="iRpUrl" placeholder="rule-provider YAML 链接 https://…" aria-label="规则集链接">
+              <select class="field" id="selRpBeh" style="width:105px" aria-label="规则集类型">
+                <option value="domain">domain</option><option value="ipcidr">ipcidr</option><option value="classical">classical</option>
+              </select>
+              <select class="field" id="selRpTarget" style="width:105px" aria-label="规则集策略">
+                <option value="PROXY">PROXY</option><option value="DIRECT">DIRECT</option><option value="REJECT">REJECT</option>
+                <option value="AI">AI</option><option value="STREAMING">STREAMING</option><option value="DEV">DEV</option>
+              </select>
+              <button class="btn primary sm" id="bAddRp">添加规则集</button>
+            </div>
+            <div id="rpList"></div>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:14px">
           <header><h2>自定义分流规则</h2><span class="sp"></span>
             <span class="small mut" id="ruleCount">—</span>
             <button class="btn sm" id="bRuleStatsReset" title="清空所有规则的累计流量与访问记录">清空统计</button></header>
           <div class="pad">
             <div class="setrow">
               <input class="field grow" id="iRule" placeholder="DOMAIN-SUFFIX,example.com,DIRECT" aria-label="自定义规则">
-              <select class="field" id="selRuleTarget" style="width:112px" aria-label="策略">
+              <select class="field" id="selRuleTarget" style="width:118px" aria-label="策略">
                 <option value="">补全策略…</option><option value="DIRECT">DIRECT</option>
                 <option value="PROXY">PROXY</option><option value="REJECT">REJECT</option>
+                <option value="AI">AI</option><option value="STREAMING">STREAMING</option><option value="DEV">DEV</option>
               </select>
               <button class="btn primary" id="bAddRule">添加</button>
             </div>
             <div id="ruleList"></div>
-            <div class="hint">规则按添加顺序夹在内置规则之后、MATCH 兜底之前生效（内核自上而下首次命中即结束）。
-              策略只能是 DIRECT / PROXY / REJECT；不能写 MATCH。改完立即重载内核。
-              点规则行可展开查看它累计命中的流量与访问目标。</div>
+            <div class="hint">自定义规则优先级最高，位于内置规则与 MATCH 兜底之前。支持 DIRECT / PROXY / REJECT 及已启用的 AI / STREAMING / DEV 场景组；点规则行可展开查看命中流量明细。</div>
           </div>
         </div>
       </section>
@@ -633,12 +346,17 @@ td.n,th.n{text-align:right}
           <header><h2>添加订阅</h2></header>
           <div class="pad">
             <div class="subform">
-              <input class="field" id="subName" type="text" placeholder="名称（可选）" style="width:170px" aria-label="订阅名称">
+              <input class="field" id="subName" type="text" placeholder="名称（可选）" style="width:160px" aria-label="订阅名称">
               <input class="field u" id="subUrl" type="text" placeholder="订阅链接 https://… 或本地 YAML 文件绝对路径" aria-label="订阅链接">
-              <select class="field" id="subType" style="width:120px" aria-label="订阅类型"><option value="url">链接订阅</option><option value="file">本地文件</option></select>
+              <select class="field" id="subType" style="width:146px" aria-label="订阅类型">
+                <option value="url">链接订阅</option>
+                <option value="uri">节点链接 / Base64</option>
+                <option value="file">本地文件</option>
+              </select>
               <button class="btn primary" id="bAddSub"><svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" style="width:14px;height:14px"><path d="M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z"/></svg><span id="bAddSubText">添加</span></button>
             </div>
-            <p class="small mut" style="margin-top:10px;line-height:1.8">添加前先经代理预检（内核规则口 → 兼容口 → 直连）；机场服务端报错（token 失效、流量到期等）会原样显示，不写入无效订阅。多订阅并存、节点跨订阅去重，链接只保存在本机 <code>data/settings.json</code>。</p>
+            <textarea class="field" id="subUri" rows="4" hidden style="width:100%;margin-top:8px;font-family:var(--mono);font-size:11.5px;height:auto;padding:8px" placeholder="粘贴单条或多条分享链接（vless:// / vmess:// / trojan:// / ss:// / hysteria2://），或整段 Base64 订阅内容…"></textarea>
+            <p class="small mut" style="margin-top:10px;line-height:1.8">支持 Clash YAML 链接、Base64 订阅自动转换、单条/批量节点 URI 粘贴导入及本地 YAML 文件。添加链接前先经代理预检，机场报错原样提示，配置仅保存在本机 <code>data/settings.json</code>。</p>
           </div>
         </div>
         <div class="panel" style="margin-top:14px">
@@ -674,35 +392,113 @@ td.n,th.n{text-align:right}
             <div class="panel">
               <header><h2>内核</h2></header>
               <div class="pad">
+                <div class="setrow"><span class="k">系统代理自动接管</span>
+                  <span class="switch" id="swSysProxy" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swSysProxyText">—</span></span>
+                  <span id="sysProxyBadge" class="small"></span></div>
+                <div class="hint">规则分流 / 全局代理开启时自动写入系统代理，切到 TUN、直连或退出程序时自动关闭。</div>
+                <div class="setrow"><span class="k">允许局域网共享</span>
+                  <span class="switch" id="swAllowLan" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swAllowLanText">—</span></span>
+                  <span id="lanAddrText" class="small mut mono"></span></div>
                 <div class="setrow"><span class="k">TUN 全局透明</span><span id="setTunState" class="small">—</span></div>
                 <div class="hint">TUN 在状态页模式段选「TUN 透明」后开开关启用；开启时需管理员授权。</div>
                 <div class="setrow"><span class="k">内核进程</span>
                   <button class="btn sm" id="bRestart">重启内核</button>
                   <button class="btn sm danger" id="bStop">停止内核</button>
-                  <span class="small mut">停止会关闭 TUN，网络恢复直连</span></div>
-                <div class="setrow"><span class="k">规则口 / 探测口</span><code id="ports">—</code></div>
-                <div class="setrow"><span class="k">兼容口 10090</span><span id="legacyState" class="small">—</span></div>
+                  <span class="small mut">停止会关闭 TUN 与系统代理，网络恢复直连</span></div>
+                <div class="setrow"><span class="k">规则口 / 探测口 / 控制口</span>
+                  <input class="field num" id="iMixedPort" type="number" min="1024" max="65530" style="width:76px" title="混合代理端口" aria-label="混合代理端口">
+                  <input class="field num" id="iProbePort" type="number" min="1024" max="65530" style="width:76px" title="探测端口" aria-label="探测端口">
+                  <input class="field mono" id="iCtrlAddr" style="width:136px" title="控制面地址" aria-label="控制面地址">
+                  <button class="btn sm primary" id="bSavePorts">应用端口</button></div>
+                <div class="hint" id="ports">启动前自动检测端口占用，冲突时自动顺延避让。</div>
+                <div class="setrow"><span class="k">终端代理命令</span>
+                  <button class="btn sm" data-copyenv="ps">PowerShell</button>
+                  <button class="btn sm" data-copyenv="cmd">CMD</button>
+                  <button class="btn sm" data-copyenv="sh">Bash / Zsh</button></div>
               </div>
             </div>
             <div class="panel">
-              <header><h2>探测与守护</h2></header>
+              <header><h2>DNS 防泄漏与缓存</h2><span class="sp"></span>
+                <button class="btn sm" id="bFlushDns">清空 Fake-IP / DNS 缓存</button></header>
               <div class="pad">
-                <div class="setrow"><span class="k">探测周期（秒）</span><input class="field num" id="iProbe" type="number" min="30" style="width:96px" aria-label="探测周期"></div>
-                <div class="setrow"><span class="k">守护周期（秒）</span><input class="field num" id="iGuard" type="number" min="5" style="width:96px" aria-label="守护周期"></div>
-                <div class="setrow"><span class="k">健康检查（秒）</span><input class="field num" id="iHealth" type="number" min="10" style="width:96px" aria-label="健康检查周期"></div>
+                <div class="setrow"><span class="k">DNS 增强模式</span>
+                  <select class="field" id="selDnsMode" style="width:130px" aria-label="DNS模式">
+                    <option value="fake-ip">fake-ip（推荐）</option>
+                    <option value="redir-host">redir-host</option>
+                  </select>
+                  <span class="k" style="margin-left:10px">仅境外代理防泄漏</span>
+                  <span class="switch" id="swDnsLeak" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swDnsLeakText">—</span></span></div>
+                <div class="setrow"><span class="k">国内 DoH（逗号分隔）</span>
+                  <input class="field grow mono" id="iDnsCn" placeholder="https://dns.alidns.com/dns-query, https://doh.pub/dns-query" aria-label="国内DoH"></div>
+                <div class="setrow"><span class="k">境外代理 DoH</span>
+                  <input class="field grow mono" id="iDnsProxy" placeholder="https://dns.cloudflare.com/dns-query, https://dns.google/dns-query" aria-label="境外DoH"></div>
+                <div class="setrow" style="margin-top:6px"><button class="btn primary sm" id="bSaveDns">保存并重载 DNS</button></div>
+              </div>
+            </div>
+            <div class="panel">
+              <header><h2>智能排序、节点过滤与探测</h2></header>
+              <div class="pad">
+                <div class="setrow"><span class="k">近 1h 均值 + 纯净度智能选节点</span>
+                  <span class="switch" id="swSmartSort" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swSmartSortText">—</span></span>
+                  <span class="k" style="margin-left:10px">纯净度权重</span>
+                  <input class="field num" id="iPurityWeight" type="number" min="0" max="100" style="width:68px" aria-label="纯净度权重"></div>
+                <div class="hint">地区 fallback 组优先按近 1h 平均延迟（超时计 10000ms）与纯净分加权排序，抽风节点自动沉底。</div>
+                <div class="setrow"><span class="k">自动过滤信息伪节点</span>
+                  <span class="switch" id="swFilterPseudo" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swFilterPseudoText">—</span></span>
+                  <span class="k" style="margin-left:10px">倍率上限（0=不限）</span>
+                  <input class="field num" id="iMaxMult" type="number" step="0.5" min="0" style="width:74px" aria-label="倍率上限"></div>
+                <div class="setrow"><span class="k">排除节点正则</span>
+                  <input class="field grow mono" id="iExcludeRegex" placeholder="如：官网|测试|实验（留空不过滤）" aria-label="排除正则"></div>
+                <div class="setrow"><span class="k">探测 / 守护 / 健康检查（秒）</span>
+                  <input class="field num" id="iProbe" type="number" min="30" style="width:72px" title="探测周期" aria-label="探测周期">
+                  <input class="field num" id="iGuard" type="number" min="5" style="width:72px" title="守护周期" aria-label="守护周期">
+                  <input class="field num" id="iHealth" type="number" min="10" style="width:72px" title="健康检查周期" aria-label="健康检查周期"></div>
                 <div class="setrow"><span class="k">地区全挂自动切换</span>
                   <span class="switch" id="swAutoFo" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swAutoFoText">—</span></span></div>
-                <div class="setrow" style="margin-top:6px"><button class="btn primary" id="bSaveSettings">保存周期设置</button></div>
+                <div class="setrow" style="margin-top:6px"><button class="btn primary" id="bSaveSettings">保存策略与周期</button></div>
               </div>
             </div>
             <div class="panel">
-              <header><h2>桌面体验</h2></header>
+              <header><h2>桌面体验（Wails 原生）</h2></header>
               <div class="pad">
+                <div class="setrow"><span class="k">界面主题</span>
+                  <select class="field" id="selTheme" style="width:130px" aria-label="界面主题">
+                    <option value="system">跟随系统</option>
+                    <option value="light">浅色</option>
+                    <option value="dark">深色</option>
+                  </select></div>
+                <div class="setrow"><span class="k">全局快捷键开关代理</span>
+                  <span class="switch" id="swHotkey" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swHotkeyText">—</span></span>
+                  <input class="field mono" id="iHotkey" style="width:128px" placeholder="Ctrl+Alt+P" aria-label="全局快捷键">
+                  <button class="btn sm" id="bSaveHotkey">应用</button></div>
                 <div class="setrow"><span class="k">关闭时最小化到托盘</span>
                   <span class="switch" id="swTray" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swTrayText">—</span></span></div>
                 <div class="setrow"><span class="k">开机自启</span>
                   <span class="switch" id="swAutoStart" role="switch" tabindex="0"><span class="tr"></span><span class="st" id="swAutoStartText">—</span></span></div>
-                <div class="setrow"><span class="small mut">收托盘后内核继续运行；托盘右键可快切代理开关或退出。TUN 开启时才需要管理员授权。</span></div>
+                <div class="setrow"><span class="small mut">前端通过 Wails v2 原生 IPC 与 Go 后端通信，流量速率通过 mihomo WebSocket + Wails Events 实时推送。</span></div>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            <div class="panel">
+              <header><h2>GeoData 与内核</h2><span class="sp"></span>
+                <button class="btn sm primary" id="bUpdateGeo">在线更新 GeoData</button></header>
+              <div class="pad">
+                <div class="setrow"><span class="k">mihomo 内核版本</span><span class="small mono" id="geoKernelVer">—</span></div>
+                <div id="geoList" style="margin-top:6px"></div>
+                <div class="hint" style="margin-top:6px">从 MetaCubeX 官方 <code>meta-rules-dat</code> 拉取最新版 geosite / geoip / Country.mmdb 并热重载。</div>
+              </div>
+            </div>
+            <div class="panel">
+              <header><h2>配置备份与迁移</h2></header>
+              <div class="pad">
+                <div class="setrow">
+                  <button class="btn sm primary" id="bBackupFull">导出完整备份</button>
+                  <button class="btn sm" id="bBackupRedact">脱敏导出（隐藏订阅链接/令牌）</button>
+                  <button class="btn sm" id="bBackupImport">导入备份</button>
+                  <input type="file" id="fBackupInput" accept=".json,application/json" hidden>
+                </div>
+                <div class="hint">包含设置、订阅、自定义规则、规则集、分场景出口与收藏节点；Wails 桌面端调用系统原生文件对话框。</div>
               </div>
             </div>
             <div class="panel">
@@ -713,7 +509,7 @@ td.n,th.n{text-align:right}
                   <input class="field" id="iUpdOwner" placeholder="owner" style="width:110px" aria-label="GitHub owner">
                   <span class="mut">/</span>
                   <input class="field" id="iUpdRepo" placeholder="repo" style="width:130px" aria-label="GitHub repo"></div>
-                <div class="setrow"><span class="k">访问令牌（私有库）</span>
+                <div class="setrow"><span class="k">访问令牌（可选）</span>
                   <input class="field" id="iUpdToken" type="password" placeholder="留空表示不修改" style="width:170px" aria-label="GitHub token">
                   <span class="small mut" id="updTokenState">—</span></div>
                 <div class="setrow"><span class="k">启动时自动检查</span>
@@ -722,18 +518,16 @@ td.n,th.n{text-align:right}
                   <button class="btn primary" id="bSaveUpd">保存更新设置</button>
                   <button class="btn" id="bCheckUpd">检查更新</button></div>
                 <div class="setrow"><span class="small mut" id="updState">—</span></div>
-                <div class="hint">发现新版本只在顶部提示，点「立即更新」才下载并静默安装；令牌只存本机 data\settings.json。</div>
               </div>
             </div>
-          </div>
-          <div class="panel" style="align-self:start">
-            <header><h2>策略说明</h2></header>
-            <div class="pad explain">
-              <b>稳定优先</b>：连续探测成功次数多者在前，同分取低延迟；未探测的排最后。<br>
-              <b>延迟优先</b>：延迟低者在前，稳定度作为次序；纯净度硬过滤仍然生效。<br>
-              <b>地区粘性</b>：内核 <code>fallback</code> 组按表内顺序取第一个健康节点，秒级切换、无需脚本介入；切换发生在同一地区内，出口国家不变。<br>
-              <b>硬过滤</b>：Google / Codex / Claude 任一被风控即淘汰；机房 IP（hosting）默认淘汰；<code>proxy=true</code> 默认允许（家宽节点常见）。<br>
-              <b>熔断</b>：国内直连与代理同时失败即判定 TUN 路由异常，自动停内核恢复直连；90 秒后重试，10 分钟内 3 次则锁定等待手动处理。
+            <div class="panel">
+              <header><h2>策略与稳定性说明</h2></header>
+              <div class="pad explain">
+                <b>智能选节点</b>：默认用近 1 小时延迟均值（中途超时按 10000 ms 计入）叠加纯净度加权，自动把不稳定与高风险节点沉底。<br>
+                <b>地区粘性</b>：每个地区独立 <code>fallback</code> 组，节点故障时秒级切到同地区下一个健康节点，出口国家不变。<br>
+                <b>分场景多出口</b>：可为 AI、流媒体、开发/下载分别指定独立地区或节点，未启用时统一走主出口。<br>
+                <b>熔断保护</b>：国内直连与代理同时失败即判定 TUN 路由异常，自动停内核恢复直连；90 秒后重试。
+              </div>
             </div>
           </div>
         </div>
@@ -776,1198 +570,6 @@ td.n,th.n{text-align:right}
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script>
-(function(){
-"use strict";
-const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ts=t=>t?new Date(t*1000).toLocaleTimeString('zh-CN',{hour12:false}):'—';
-const ago=t=>{if(!t)return '—';const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?s+'s 前':s<3600?Math.round(s/60)+'m 前':Math.round(s/3600)+'h 前'};
-const TITLES={status:'运行状态',nodes:'节点矩阵',capture:'模型连通',conns:'连接与规则命中',subs:'订阅管理',settings:'设置',logs:'日志'};
-function latTier(ms){return ms<100?'lat-fast':ms<200?'lat-good':ms<400?'lat-mid':'lat-slow'}
-function latTierName(ms){return ms<100?'快 <100ms':ms<200?'良 100–199ms':ms<400?'中 200–399ms':'慢 ≥400ms'}
-const MODES={rule:['规则分流','开启：国内直连，境外自动走代理。日常用这个。'],
-             global:['全局代理','开启：所有流量（包括国内网站）都走代理节点。'],
-             direct:['直连','已关闭：所有流量不经过节点直接出网。agy 等需要境外的程序会连不上。']};
-const ARMS={rule:['规则分流','国内直连、境外走代理，日常推荐。'],
-            global:['全局代理','所有流量（含国内）都走代理节点。'],
-            tun:['TUN 透明','整机流量透明接管，不认系统代理的程序也走节点；开启时需管理员授权。']};
-
-/* ── 状态 ── */
-const S={tab:'status',live:false,demo:false,status:null,nodes:[],regions:[],settings:null,
-  logs:[],logLevel:'',fRegion:'',fSub:'',q:'',sort:{k:'region',d:1},capture:null,capF:'',
-  inFlight:false,lastOk:0,failStreak:0,raf:0,booted:false,forcedState:'',audit:null};
-
-/* ── 增量 DOM 工具：值不变就不写，这是不卡的核心 ── */
-function setText(el,v){if(!el)return;v=String(v??'');if(el.__v!==v){el.__v=v;el.textContent=v}}
-function setHTML(el,v){if(!el)return;v=String(v??'');if(el.__h!==v){el.__h=v;el.innerHTML=v}}
-function setCls(el,cls,on){if(el)el.classList.toggle(cls,!!on)}
-function setW(el,pct){if(!el)return;pct=Math.round(pct)+'%';if(el.__w!==pct){el.__w=pct;el.style.width=pct}}
-function show(el,on){if(el)el.hidden=!on}
-/* keyed reconcile：按 key 复用节点，只补丁、只移动真正变了的 */
-function reconcile(container,items,keyFn,create,update){
-  const map=new Map();
-  for(const ch of Array.from(container.children))map.set(ch.dataset.key,ch);
-  let prev=null;
-  const seen=new Set();
-  for(const it of items){
-    const k=String(keyFn(it));seen.add(k);
-    let el=map.get(k);
-    if(!el){el=create(it);el.dataset.key=k;container.appendChild(el)}
-    update(el,it);
-    const want=prev?prev.nextSibling:container.firstChild;
-    if(el!==want)container.insertBefore(el,want);
-    prev=el;
-  }
-  for(const [k,el] of map)if(!seen.has(k))el.remove();
-}
-function scheduleRender(){
-  if(S.raf)return;
-  if(document.visibilityState!=='visible'){render();return}  /* 隐藏文档 rAF 不触发；后台强制刷新仍要落盘 */
-  S.raf=requestAnimationFrame(()=>{S.raf=0;render()});
-}
-
-/* ── toast / modal ── */
-function toast(msg,kind){
-  const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');
-  t.textContent=msg;$('#toasts').appendChild(t);
-  setTimeout(()=>{t.style.opacity='0';t.style.transition='opacity .3s';setTimeout(()=>t.remove(),320)},3200);
-}
-let modalOnConfirm=null;
-function openModal(title,bodyHTML,actions){
-  setText($('#modalTitle'),title);setHTML($('#modalBody'),bodyHTML);
-  const acts=$('#modalActs');acts.innerHTML='';
-  (actions||[{label:'关闭'}]).forEach(a=>{
-    const b=document.createElement('button');
-    b.className='btn'+(a.primary?' primary':'')+(a.danger?' danger':'');
-    b.textContent=a.label;
-    b.onclick=()=>{closeModal();if(a.fn)a.fn()};
-    acts.appendChild(b);
-  });
-  setCls($('#scrim'),'on',true);setCls($('#modal'),'on',true);
-}
-function closeModal(){setCls($('#scrim'),'on',false);setCls($('#modal'),'on',false)}
-$('#scrim').onclick=closeModal;
-document.addEventListener('keydown',e=>{
-  if(e.key==='Escape')closeModal();
-  const typing=/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
-  if(typing)return;
-  const tabs=['status','nodes','capture','conns','subs','settings','logs'];
-  if(e.key>='1'&&e.key<='5')switchTab(tabs[+e.key-1]);
-  if(e.key==='r'||e.key==='R')tick(true);
-});
-
-/* ── 演示数据（后端不可达时；页面明确标注「演示数据」）── */
-function demoFixtures(){
-  const now=Date.now()/1000;
-  const mk=(name,region,zh,ip,isp,lat,g,c,cl,pur,risk,host,ok,fail,alive,elig,reason,inG,mult)=>({
-    shell:'PROXY',name,sub:'赔钱机场',type:'ss',region:'REGION-'+region,regionZh:zh,regionSource:'exit',
-    mult,eligible:elig,excludeReason:reason||'',inRegionGroup:inG,alive,latencyMs:lat,exitIp:ip,country:region,
-    isp,hosting:host,proxyFlag:false,riskScore:risk,purity:pur,google:g,codex:c,claude:cl,
-    okStreak:ok,failCount:fail,checkedAt:now-90,
-    /* 趋势与带宽：按节点延迟生成一条有起伏的序列，超时点用 null 表示断点 */
-    speedMbps:alive?Math.round(15+((lat*7)%160)):null,speedAt:now-600-(lat%400),
-    speedError:alive?'':'节点离线',
-    history:{points:24,ok:alive?0.96:0.4,avg:lat,min:Math.round(lat*0.8),max:Math.round(lat*1.5),last:alive?lat:null,
-      t:Array.from({length:24},(_,i)=>now-(23-i)*300),
-      ms:Array.from({length:24},(_,i)=>!alive&&i%3===0?null:
-        (i===17?null:Math.round(lat*(0.85+((i*37)%30)/100))))}});
-  const nodes=[
-    mk('美国07-0.1倍 | 电信联通移动推荐','US','美国','134.195.101.193','Black Mesa',168,'ok','ok','ok','纯净',12,false,21,0,true,true,'',true,0.1),
-    mk('美国03-0.5倍 | 联通推荐','US','美国','23.94.18.77','ColoCrossing',181,'ok','ok','blocked','机房',78,true,14,0,true,false,'Claude 风控 / 机房 IP',false,0.5),
-    mk('美国11-1倍','US','美国','104.168.9.40','RackNerd',195,'ok','blocked','ok','机房',74,true,9,1,true,false,'Codex 风控 / 机房 IP',false,1),
-    mk('美国15-0.2倍 | 家宽','US','美国','73.42.118.6','Comcast',204,'ok','ok','ok','代理标记',35,false,12,0,true,true,'',true,0.2),
-    mk('日本东京02-0.5倍','JP','日本','103.201.130.22','Sakura Internet',96,'ok','ok','ok','纯净',8,false,26,0,true,true,'',false,0.5),
-    mk('日本东京05-1倍','JP','日本','153.127.44.19','SAKURA',102,'ok','ok','error','未判定',null,null,null,0,false,false,'未完成画像',false,1),
-    mk('日本大阪01-0.3倍','JP','日本','45.76.199.8','Vultr',88,'blocked','ok','ok','机房',81,true,6,2,true,false,'Google 风控 / 机房 IP',false,0.3),
-    mk('台湾02-0.5倍 | 家宽','TW','台湾','61.224.83.152','Chunghwa Telecom',64,'ok','ok','ok','代理标记',28,false,18,0,true,true,'',false,0.5),
-    mk('台湾05-1倍','TW','台湾','118.163.29.77','HiNet',71,'ok','error','ok','未判定',null,null,null,0,true,true,'',false,1),
-    mk('新加坡01-0.5倍','SG','新加坡','128.199.6.44','DigitalOcean',142,'ok','ok','blocked','机房',76,true,11,0,true,false,'Claude 风控 / 机房 IP',false,0.5),
-    mk('香港03-1倍','HK','香港','47.244.90.3','Alibaba Cloud',49,'blocked','blocked','ok','机房',88,true,3,4,false,false,'Google/Codex 风控 / 机房 IP',false,1),
-    mk('美国21-0.1倍 | 备用','US','美国','192.3.44.201','ColoCrossing',0,'error','error','error','机房',90,true,0,6,false,false,'离线 / 机房 IP',false,0.1)
-  ];
-  nodes.forEach(n=>{n.tzMismatch=false;n.relayMs=46;n.cfTcpRtt=12;n.ipTimezone='America/Los_Angeles'});
-  const regions=[
-    {iso:'US',zh:'美国',total:5,eligible:3,healthy:3,medianLatency:181,members:[]},
-    {iso:'JP',zh:'日本',total:3,eligible:1,healthy:1,medianLatency:96,members:[]},
-    {iso:'TW',zh:'台湾',total:2,eligible:2,healthy:2,medianLatency:67,members:[]},
-    {iso:'SG',zh:'新加坡',total:1,eligible:0,healthy:0,medianLatency:142,members:[]},
-    {iso:'HK',zh:'香港',total:1,eligible:0,healthy:0,medianLatency:0,members:[]}
-  ];
-  const status={
-    kernel:{running:true,pid:43460,version:'v1.19.34',uptime:5230,lastError:'',legacyBound:true,tun:true,mode:'rule',mixedPort:7899,legacyPort:10090},
-    policy:{strategy:'stable',region:'US',requireGoogle:true,requireCodex:true,requireClaude:true,allowHosting:false,allowProxyFlag:true,extHard:false,probeIntervalSec:300,guardIntervalSec:30,healthCheckIntervalSec:60,geoCheckMinutes:60,autoFailover:true,selectMode:'auto',manualNode:''},
-    plan:{selected:'REGION-US',order:['REGION-US','REGION-JP','REGION-TW'],stats:{},lastReplan:now-320},
-    current:{region:'REGION-US',regionZh:'美国',shell:'PROXY',node:'美国07-0.1倍 | 电信联通移动推荐',exitIp:'134.195.101.193',country:'US',latencyMs:168},
-    guard:{at:now-12,ok:true,msg:'境外可达 · 国内直连正常',foreign:true,cn:true,foreignMs:812,node:'美国07',region:'REGION-US',tripped:false,locked:false},
-    probe:{running:false,progress:'64/64',lastCycle:now-140,nextCycle:now+160,lastError:'',profiles:64},
-    agy:{running:true},
-    subscriptions:[{id:'db6271fd',name:'赔钱机场',type:'url',url:'https://dasho.pqjc.site/api/v1/client/subscribe?token=••••••',enabled:true,count:64,
-      updatedAt:new Date((now-3600)*1000).toISOString(),
-      info:{upload:12884901888,download:90194313216,total:107374182400,expire:now+86400*23,at:now-3600,via:'127.0.0.1:7899'},
-      usage:0.96,daysLeft:23}],
-    events:[
-      {at:now-12,msg:'守护检查通过：境外 812ms · 国内直连正常'},
-      {at:now-140,msg:'探测周期完成：64 节点，合格 14'},
-      {at:now-320,msg:'重排完成：REGION-US › REGION-JP › REGION-TW'},
-      {at:now-1500,msg:'兼容口 10090 已由 ladder 内核接管'},
-      {at:now-3600,msg:'订阅「赔钱机场」刷新：解析 64 个节点'},
-      {at:now-5230,msg:'内核启动：mihomo v1.19.34 · TUN 开启'}
-    ]};
-  const settings={kernel:{mode:'rule',tun:true,mixedPort:7899},policy:status.policy,ui:{},
-    update:{owner:'harryMind',repo:'always-ladder',autoCheck:true,tokenSet:false,configured:true},
-    subAuto:{enabled:true,intervalSec:43200,lastAt:now-7200,lastError:''},
-    rules:{custom:[
-      {id:'r1',rule:'DOMAIN-SUFFIX,internal.corp,DIRECT',enabled:true,note:'内网直连'},
-      {id:'r2',rule:'IP-CIDR,192.168.0.0/16,DIRECT,no-resolve',enabled:true,note:'局域网'},
-      {id:'r3',rule:'DOMAIN-KEYWORD,ads,REJECT',enabled:false,note:'广告拦截（停用）'}],
-      targets:['DIRECT','PROXY','REJECT'],types:['DOMAIN','DOMAIN-SUFFIX','IP-CIDR']}};
-  const update={state:'available',current:'0.1.0',message:'发现新版本 v0.2.0',installer:null,checkedAt:now-90,
-    progress:{done:0,total:0},config:settings.update,
-    latest:{version:'v0.2.0',name:'0.2.0',htmlUrl:'',publishedAt:'',
-      notes:'演示数据：\n- 新增安装包推送更新（GitHub Releases）\n- 发现新版只提示，点「立即更新」才安装'}};
-  const logs=[];const lv=['INFO','INFO','INFO','WARNING','INFO','ERROR'];
-  const msgs=['guard check ok: foreign=812ms cn=ok','probe cycle done: 64 nodes, 14 eligible','subscription refreshed: 64 nodes','node 美国21 latency spike: 1240ms, watch','replan: US > JP > TW','probe failed on 美国21: connection reset (fail x6)'];
-  for(let i=0;i<48;i++)logs.push({at:now-i*47,level:lv[i%6],mod:['guard','probe','sub','probe','app','probe'][i%6],msg:msgs[i%6]});
-  /* 流量：速率随时间抖动，模拟真实差分 */
-  const traffic={ok:true,down:0,up:0,downTotal:12884901888,upTotal:2147483648,connections:0,memory:0,
-    peakDown:0,peakUp:0,since:now-5230,at:now};
-  const conns={ok:true,total:6,list:[
-    {id:'c1',host:'api.anthropic.com',dstIp:'160.79.104.10',dstPort:443,network:'tcp',process:'C:////Program Files\\agy\\agy.exe',
-     rule:'DOMAIN-SUFFIX',rulePayload:'anthropic.com',chains:['PROXY','REGION-US','N-3f2a1c9d'],upload:18432,download:482190},
-    {id:'c2',host:'www.baidu.com',dstIp:'110.242.68.66',dstPort:443,network:'tcp',process:'C:////Program Files\\Google\\Chrome\\chrome.exe',
-     rule:'GEOSITE',rulePayload:'cn',chains:['DIRECT'],upload:2048,download:65536},
-    {id:'c3',host:'api.openai.com',dstIp:'104.18.33.45',dstPort:443,network:'tcp',process:'C:////Program Files\\agy\\agy.exe',
-     rule:'DOMAIN-SUFFIX',rulePayload:'openai.com',chains:['PROXY','REGION-US','N-7b1e4d2a'],upload:9216,download:131072},
-    {id:'c4',host:'internal.corp',dstIp:'192.168.1.20',dstPort:8080,network:'tcp',process:'C:////Windows////System32////svchost.exe',
-     rule:'DOMAIN-SUFFIX',rulePayload:'internal.corp',chains:['DIRECT'],upload:512,download:2048},
-    {id:'c5',host:'speed.cloudflare.com',dstIp:'104.16.132.229',dstPort:443,network:'tcp',process:'C:////Program Files\\Google\\Chrome\\chrome.exe',
-     rule:'MATCH',rulePayload:'',chains:['PROXY','REGION-US','N-3f2a1c9d'],upload:1024,download:9437184},
-    {id:'c6',host:'github.com',dstIp:'140.82.112.4',dstPort:443,network:'tcp',process:'C:////Program Files\\Git\\git.exe',
-     rule:'MATCH',rulePayload:'',chains:['PROXY','REGION-US','N-3f2a1c9d'],upload:4096,download:262144}]};
-  const speed={running:false,shell:null,queue:[],done:0,total:0,error:'',at:now-1800};
-  return {status,nodes,regions,settings,logs,update,traffic,conns,speed};
-}
-let DEMO=null;
-function demoApi(method,path,body){
-  const d=DEMO;
-  return new Promise(res=>setTimeout(()=>{
-    if(method==='GET'){
-      if(path==='status')return res(JSON.parse(JSON.stringify(d.status)));
-      if(path==='nodes')return res(d.nodes);
-      if(path==='regions')return res(d.regions);
-      if(path==='settings')return res(d.settings);
-      if(path==='audit')return res({via:'proxy',mode:'rule',exitIp:'134.195.101.193',cfTcpRtt:12,fetchMs:180,relayMs:168,ipTimezone:'America/Los_Angeles',ipOffset:-28800,deviceOffset:28800,tzMismatch:true,cfColo:'LAX',asn:30058,hosting:false,proxyFlag:false,purity:'纯净',riskScore:90,node:'美国07-0.1倍 | 电信联通移动推荐',auditAt:Date.now()/1000-60});
-      if(path.startsWith('logs'))return res(d.logs);
-      if(path==='update')return res(JSON.parse(JSON.stringify(d.update)));
-      if(path==='traffic'){
-        const t=d.traffic,j=()=>Math.round(0.6+Math.random()*0.9);
-        t.down=Math.round(1800000*j());t.up=Math.round(260000*j());
-        t.downTotal+=t.down;t.upTotal+=t.up;t.connections=d.conns.list.length+Math.floor(Math.random()*3);
-        t.memory=96468992+Math.floor(Math.random()*4194304);t.peakDown=Math.max(t.peakDown,t.down);
-        t.peakUp=Math.max(t.peakUp,t.up);t.at=Date.now()/1000;
-        return res(JSON.parse(JSON.stringify(t)));
-      }
-      if(path==='connections')return res(JSON.parse(JSON.stringify(d.conns)));
-      if(path==='speed')return res(JSON.parse(JSON.stringify(d.speed)));
-      if(path==='rules')return res(JSON.parse(JSON.stringify(d.settings.rules)));
-      if(path==='history')return res({points:0,t:[],ms:[]});
-      return res(null);
-    }
-    if(path==='arm'){d.settings.kernel.arm=body.arm;
-      if(d.status.kernel.mode!=='direct'){d.status.kernel.mode=body.arm==='tun'?'rule':body.arm;d.status.kernel.tun=body.arm==='tun';d.settings.kernel.mode=d.status.kernel.mode;d.settings.kernel.tun=d.status.kernel.tun}
-      return res({arm:body.arm})}
-    if(path==='proxy'){const on=!!body.on,arm=d.settings.kernel.arm||'rule';
-      d.status.kernel.mode=on?(arm==='tun'?'rule':arm):'direct';d.status.kernel.tun=on&&arm==='tun';
-      d.settings.kernel.mode=d.status.kernel.mode;d.settings.kernel.tun=d.status.kernel.tun;return res({on:on})}
-    if(path==='mode'){d.status.kernel.mode=body.mode;d.settings.kernel.mode=body.mode;
-      d.status.events.unshift({at:Date.now()/1000,msg:'代理模式切换为 '+MODES[body.mode][0]});return res({mode:body.mode})}
-    if(path==='region'){d.status.policy.region=body.region;
-      const r=d.regions.find(x=>x.iso===body.region);
-      if(r){d.status.plan.selected='REGION-'+r.iso;d.status.current.region='REGION-'+r.iso;d.status.current.regionZh=r.zh}
-      d.status.events.unshift({at:Date.now()/1000,msg:'生效地区切换为 '+(r?r.zh:body.region)});return res({})}
-    if(path==='select'){d.status.policy.selectMode=body.mode;d.settings.policy.selectMode=body.mode;
-      if(body.node){d.status.policy.manualNode=body.node;d.settings.policy.manualNode=body.node;d.status.current.shell=body.node;
-        const nn=d.nodes.find(x=>x.shell===body.node);if(nn)d.status.current.node=nn.name}return res({})}
-    if(path==='strategy'){d.status.policy.strategy=body.strategy;d.settings.policy.strategy=body.strategy;return res({})}
-    if(path==='probe'){d.status.probe.running=true;d.status.probe.progress='0/64';
-      setTimeout(()=>{d.status.probe.running=false;d.status.probe.progress='64/64';d.status.probe.lastCycle=Date.now()/1000;scheduleRender()},2600);return res({})}
-    if(path==='rules'){
-      const L=d.settings.rules.custom,a=body.action;
-      if(a==='add')L.push({id:'r'+Date.now(),rule:body.rule,enabled:true,note:body.note||''});
-      else if(a==='delete')d.settings.rules.custom=L.filter(x=>x.id!==body.id);
-      else if(a==='toggle')L.forEach(x=>{if(x.id===body.id)x.enabled=!!body.enabled});
-      else if(a==='clear')d.settings.rules.custom=[];
-      return res(JSON.parse(JSON.stringify(d.settings.rules)));
-    }
-    if(path==='speed'){d.speed={running:true,shell:null,queue:d.nodes.slice(0,8).map(n=>n.shell),done:0,total:8,error:'',at:Date.now()/1000};
-      const iv=setInterval(()=>{
-        const q=d.speed.queue;if(!q.length){clearInterval(iv);d.speed.running=false;d.speed.at=Date.now()/1000;return}
-        const sh=q.shift();const nn=d.nodes.find(n=>n.shell===sh);
-        if(nn){nn.speedMbps=Math.round(20+Math.random()*180);nn.speedAt=Date.now()/1000;nn.speedError=''}
-        d.speed.done++;d.speed.shell=sh;scheduleRender();
-      },420);return res({started:true,total:8})}
-    if(path==='subscription/refresh'){d.settings.subAuto.lastAt=Date.now()/1000;
-      d.status.subscriptions.forEach(s=>{if(s.info)s.info.at=Date.now()/1000});return res({ok:true,refreshed:1,failed:0,message:''})}
-    if(path==='settings'){Object.assign(d.status.policy,body.policy||{});Object.assign(d.settings.policy,body.policy||{});
-      if(body.subAuto)Object.assign(d.settings.subAuto,body.subAuto);
-      if(body.kernel&&'tun'in body.kernel){d.status.kernel.tun=body.kernel.tun;d.settings.kernel.tun=body.kernel.tun}
-      return res(d.settings.policy)}
-    if(path==='kernel'){if(body.action==='stop'){d.status.kernel.running=false;d.status.kernel.tun=false;d.status.kernel.mode='direct'}
-      else{d.status.kernel.running=true;d.status.kernel.tun=true}return res({})}
-    if(path==='subscription'){const id='demo'+Math.random().toString(36).slice(2,8);
-      d.status.subscriptions.push({id,name:body.name||'新订阅',type:body.type,url:body.value,enabled:true,count:0,updatedAt:new Date().toISOString()});
-      return res({message:'演示模式：已模拟添加',nodes:0})}
-    if(path==='subscription/delete'){d.status.subscriptions=d.status.subscriptions.filter(x=>x.id!==body.id);return res({})}
-    if(path==='subscription/toggle'){const x=d.status.subscriptions.find(s=>s.id===body.id);if(x)x.enabled=!x.enabled;return res({})}
-    if(path==='update/check'){d.update.state='checking';d.update.message='正在检查更新…';
-      setTimeout(()=>{d.update.state='available';d.update.message='发现新版本 v0.2.0';d.update.checkedAt=Date.now()/1000;scheduleRender()},900);return res({started:true})}
-    if(path==='update/download'){d.update.state='downloading';let p=0;const T=39000000;
-      const iv=setInterval(()=>{p+=0.14;d.update.progress={done:Math.round(T*Math.min(1,p)),total:T};
-        if(p>=1){clearInterval(iv);d.update.state='ready';d.update.installer='ladder-setup-0.2.0.exe';d.update.message='已下载，可安装'}
-        scheduleRender()},280);return res({started:true})}
-    if(path==='update/install'){d.update.state='installing';scheduleRender();return res({ok:true})}
-    if(path==='audit-report')return res({});
-    res({});
-  },120));
-}
-
-/* ── API 层：live 走 fetch，demo 走 fixtures ── */
-async function api(method,path,body){
-  if(S.demo)return demoApi(method,path,body||{});
-  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),6000);
-  try{
-    const r=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},
-      body:body?JSON.stringify(body):undefined,signal:ctl.signal});
-    const j=await r.json();
-    if(!j.ok)throw new Error(j.error||'接口返回失败');
-    return j.data;
-  }finally{clearTimeout(timer)}
-}
-
-/* ── 页面切换 ── */
-function switchTab(tab){
-  S.tab=tab;
-  $$('.side a').forEach(a=>setCls(a,'on',a.dataset.tab===tab));
-  setText($('#pageTitle'),TITLES[tab]);
-  ['status','nodes','capture','conns','subs','settings','logs'].forEach(t=>show($('#page-'+t),S.booted&&t===tab&&!S.forcedState));
-  if(S.booted&&!S.forcedState){show($('#st-loading'),false);show($('#st-error'),false)}
-  if(tab==='logs'&&!S.logs.length)loadLogs();
-  if(tab==='settings'&&!S.settings)api('GET','settings').then(s=>{S.settings=s;scheduleRender()}).catch(()=>{});
-  /* 连接页要渲染规则列表，缺 settings 时补拉一次 */
-  if(tab==='conns'&&!S.settings)api('GET','settings').then(s=>{S.settings=s;renderRules()}).catch(()=>{});
-  tick(true);
-}
-$$('.side a').forEach(a=>{a.onclick=()=>switchTab(a.dataset.tab);
-  a.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();switchTab(a.dataset.tab)}}});
-$$('[data-goto]').forEach(b=>b.onclick=()=>switchTab(b.dataset.goto));
-
-/* ── 轮询：可见才拉、防重入、只拉当前页需要的 ── */
-async function tick(force){
-  if(S.inFlight)return;
-  if(!force&&document.visibilityState!=='visible')return;
-  S.inFlight=true;
-  try{
-    const jobs=[api('GET','status')];
-    const needNodes=S.tab==='nodes'||S.tab==='status';
-    if(needNodes){jobs.push(api('GET','nodes'));jobs.push(api('GET','regions'))}
-    const needSettings=S.tab==='settings'||S.tab==='subs';
-    if(needSettings)jobs.push(api('GET','settings'));
-    if(S.tab==='status'&&!S.audit)api('GET','audit').then(a=>{S.audit=a;renderAudit()}).catch(()=>{});
-    if(S.tab==='capture')api('GET','capture').then(c=>{S.capture=c;renderCapture()}).catch(()=>{});
-    api('GET','update').then(u=>{S.update=u;renderUpdate()}).catch(()=>{});
-    const out=await Promise.all(jobs);
-    S.status=out[0];
-    if(needNodes){S.nodes=out[1]||[];S.regions=out[2]||[]}
-    if(needSettings)S.settings=out[needNodes?3:1];   // 订阅/设置页不拉 nodes/regions 时 settings 在 out[1]
-    S.lastOk=Date.now();S.failStreak=0;
-    if(!S.booted){S.booted=true;show($('#st-loading'),false);show($('#st-error'),false);
-      ['status','nodes','capture','conns','subs','settings','logs'].forEach(t=>show($('#page-'+t),t===S.tab))}
-    scheduleRender();
-  }catch(e){
-    S.failStreak++;
-    if(!S.booted&&S.failStreak>=1){enterDemoOrError(e)}
-    else if(S.booted&&S.failStreak===3)toast('与服务连接中断，正在显示缓存数据','warn');
-  }finally{S.inFlight=false;renderConn()}
-}
-function enterDemoOrError(e){
-  /* 静态预览（无后端）→ 演示数据；强制 live → 异常态 */
-  const forceLive=new URLSearchParams(location.search).get('live')==='1';
-  if(forceLive){show($('#st-loading'),false);show($('#st-error'),true);
-    setText($('#errMsg'),'127.0.0.1:18080 没有响应（'+e.message+'）。运行项目里的 start.ps1 启动服务后重试。');return}
-  S.demo=true;DEMO=demoFixtures();
-  show($('#demoBadge'),true);show($('#demoCtl'),true);
-  setTimeout(()=>tick(true),0);
-}
-$('#bRetry').onclick=()=>{show($('#st-error'),false);show($('#st-loading'),true);S.failStreak=0;tick(true)};
-$('#bRefresh').onclick=()=>tick(true);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick(true)});
-
-function renderConn(){
-  const c=$('#conn');
-  if(S.demo){c.className='conn';setText($('#connText'),'演示模式');return}
-  if(!S.lastOk){c.className='conn';setText($('#connText'),'连接中');return}
-  const age=Math.round((Date.now()-S.lastOk)/1000);
-  if(S.failStreak>=3){c.className='conn down';setText($('#connText'),'连接中断 · 缓存 '+age+'s 前')}
-  else if(age>12){c.className='conn stale';setText($('#connText'),'更新于 '+age+'s 前')}
-  else{c.className='conn';setText($('#connText'),'实时 · '+age+'s 前')}
-}
-setInterval(renderConn,1000);
-
-/* ── 渲染：全部键值补丁，无整页重建 ── */
-function render(){
-  if(!S.status)return;
-  if(S.tab==='status')renderTraffic();
-  if(S.tab==='conns')renderConns();
-  if(S.tab==='nodes')renderSpeed();
-  const s=S.status,k=s.kernel,c=s.current,g=s.guard,p=s.probe;
-  const md=MODES[k.mode]?k.mode:'rule';
-  setText($('#topSummary'),MODES[md][0]+(md==='direct'?' · 出口为本机网络':' · '+(c.regionZh||'')+' '+(c.node||'—')+' · '+(c.exitIp||'—')));
-  /* 侧栏脚注 */
-  setCls($('#footDot'),'off',!k.running);
-  setText($('#footKernel'),k.running?('内核运行中 '+(k.version||'')):'内核已停止');
-  /* 模式条 */
-  const arm=(((S.settings||{}).kernel||{}).arm)||'rule';
-  const armOn=(ARMS[arm]||ARMS.rule);
-  setText($('#modeState'),md==='direct'?('开启后：'+armOn[0]):armOn[0]);
-  setHTML($('#proxySwitchLabel'),md==='direct'?'<span class="bad">代理已关闭</span>':'<span class="ok">代理已开启</span>');
-  const sw=$('#proxySwitch');if(sw)sw.checked=md!=='direct';
-  setText($('#modeHint'),md==='direct'?(armOn[1]+' 未开启也可先预选模式，再用开关接通。'):(armOn[1]+' 开关关闭即回直连，预选保留。'));
-  $$('#modeSeg button').forEach(b=>setCls(b,'on',b.dataset.arm===arm));
-  /* KPI */
-  setText($('#kExit'),md==='direct'?'直连':(c.exitIp||'—'));
-  setText($('#kExitSub'),md==='direct'?'代理已关闭，出口为本机网络':((c.country||'')+' · '+(c.node||'—')+(((S.status||{}).policy||{}).selectMode==='manual'?' · 手动选':'')));
-  setText($('#kLatency'),c.latencyMs?c.latencyMs+' ms':'');
-  setHTML($('#kKernel'),k.running?'<span class="ok">运行中</span>':'<span class="bad">已停止</span>');
-  setText($('#kKernelSub'),'pid '+(k.pid||'—')+' · '+(k.version||'')+' · 启动 '+ago(Date.now()/1000-(k.uptime||0)));
-  setHTML($('#kTun'),k.tun?'<span class="ok">已开启</span>':'<span class="mut">关闭</span>');
-  setText($('#kTunSub'),k.tun?'整机流量透明接管':'仅规则口 '+(k.mixedPort||7899)+' 可用');
-  setHTML($('#kGuard'),g.ok===true?'<span class="ok">正常</span>':g.ok===false?('<span class="'+(g.locked?'bad':'warn')+'">'+(g.locked?'熔断锁定':'异常')+'</span>'):'<span class="mut">—</span>');
-  setText($('#kGuardSub'),ago(g.at));
-  setHTML($('#kAgy'),s.agy&&s.agy.running?'<span class="ok">在线</span>':'<span class="mut">未检测到</span>');
-  setText($('#kAgySub'),s.agy&&s.agy.running?'进程经兼容口/ TUN 出网':'启动 agy 后自动检测');
-  /* 链路 */
-  show($('#chainLive'),md!=='direct');show($('#chainDirect'),md==='direct');
-  setText($('#hopTun'),k.tun?'已开启':'关闭');
-  setText($('#hopRegion'),c.region||'—');
-  setText($('#hopNode'),c.node||'—');
-  setText($('#hopExit'),(c.exitIp||'—')+(c.country?' '+c.country:''));
-  setText($('#chainStrategy'),'策略：'+(s.policy.strategy==='fast'?'延迟优先':'稳定优先'));
-  setHTML($('#chainFoot'),'选择器 PROXY 当前指向 <code>'+esc((s.plan&&s.plan.selected)||'—')+'</code>　地区优先级 '+esc(((s.plan&&s.plan.order)||[]).join(' › ')||'—'));
-  /* 地区卡（keyed） */
-  const rs=S.regions||[];
-  show($('#regionEmpty'),!rs.length);show($('#regionCards'),!!rs.length);
-  reconcile($('#regionCards'),rs,r=>r.iso,()=>{
-    const b=document.createElement('button');b.className='region';
-    b.innerHTML='<span class="k"><span class="zh"></span><span class="iso"></span></span><div class="v num"><span class="h"></span><em class="t"></em></div><div class="bar"><i></i></div><div class="s"></div>';
-    b.onclick=()=>act('region',{region:b.dataset.key},'生效地区已切换');
-    return b;
-  },(el,r)=>{
-    setText(el.querySelector('.zh'),r.zh);setText(el.querySelector('.iso'),r.iso);
-    setText(el.querySelector('.h'),r.healthy||0);setText(el.querySelector('.t'),' / '+(r.total||0)+' 健康');
-    setW(el.querySelector('.bar i'),r.total?(r.healthy||0)/r.total*100:0);
-    setText(el.querySelector('.s'),'合格 '+(r.eligible||0)+' · 中位 '+(r.medianLatency?r.medianLatency+'ms':'—'));
-    setCls(el,'on',s.policy.region===r.iso);
-  });
-  /* 守护与探测 */
-  setText($('#gMsg'),(g.msg||'—')+' · '+ago(g.at));
-  setHTML($('#gForeign'),g.foreign===true?'<span class="tag">通 '+(g.foreignMs||'')+'ms</span>':g.foreign===false?'<span class="tag bad">不通</span>':'<span class="tag mut">—</span>');
-  setHTML($('#gCn'),g.cn===true?'<span class="tag">通</span>':g.cn===false?'<span class="tag bad">不通</span>':'<span class="tag mut">—</span>');
-  setHTML($('#probeState'),p.running?'<span style="color:var(--warn-ink)">进行中</span>':'空闲');
-  setCls($('#probeState'),'warn',p.running);
-  setText($('#pProgress'),p.running?(p.progress||'进行中'):(p.lastError?'上次出错：'+p.lastError:'上次完成 '+ago(p.lastCycle)+' · '+(p.progress||'')));
-  const m=(p.progress||'').match(/^(\d+)\/(\d+)$/);
-  setW($('#pBar'),m?+m[1]/+m[2]*100:(p.running?8:100));
-  setText($('#pProfiles'),(p.profiles??'—')+' 个节点');
-  setText($('#pNext'),ts(p.nextCycle));
-  setHTML($('#gLegacy'),k.legacyBound?'<span class="tag">已接管</span> 旧进程 HTTP_PROXY 继续可用':'<span class="tag warn">被占用</span> 空闲后自动接管');
-  /* 事件（keyed，只增不重建） */
-  const evs=(s.events||[]).slice().reverse().slice(0,30);
-  setText($('#evCount'),evs.length+' 条');
-  reconcile($('#events'),evs,e=>e.at+'|'+e.msg,()=>{
-    const d=document.createElement('div');d.className='ev';
-    d.innerHTML='<time class="num"></time><span></span>';return d;
-  },(el,e)=>{setText(el.querySelector('time'),ts(e.at));setText(el.querySelector('span'),e.msg)});
-  /* 分页渲染 */
-  if(S.tab==='nodes')renderNodes();
-  if(S.tab==='subs')renderSubs();
-  if(S.tab==='settings')renderSettings();
-  if(S.tab==='status')renderAudit();
-}
-
-/* ── 节点表：keyed 行 + 显隐过滤 + 排序只动顺序 ── */
-const AI=v=>v==='ok'?'ok':v==='blocked'?'bad':v==='error'?'warn':'mut';
-/* 能力筛选：只筛不改策略，与上面「必须放行」那排（会改 policy）不是一回事 */
-S.cap={};
-function capOk(n){
-  const c=S.cap;
-  if(c.google&&n.google!=='ok')return false;
-  if(c.codex&&n.codex!=='ok')return false;
-  if(c.claude&&n.claude!=='ok')return false;
-  if(c.resi&&n.hosting!==false)return false;
-  if(c.pure&&n.purity!=='纯净')return false;
-  if(c.fast&&!(n.latencyMs&&n.latencyMs<150))return false;
-  if(c.speed&&!(n.speedMbps>=20))return false;
-  return true;
-}
-function capCount(){return Object.keys(S.cap).filter(k=>S.cap[k]).length}
-/* 延迟趋势线：None 画成断点而不是 0，否则超时会被误读成"延迟极低" */
-function spark(ms){
-  if(!ms||!ms.length)return '<span class="mut">—</span>';
-  const v=ms.filter(x=>x!=null);
-  if(!v.length)return '<span class="tag bad">全超时</span>';
-  const w=66,h=20,max=Math.max.apply(null,v),min=Math.min.apply(null,v),n=ms.length;
-  let d='',pen=false;
-  for(let i=0;i<n;i++){
-    const x=ms[i];
-    if(x==null){pen=false;continue}
-    const px=n>1?(i/(n-1))*w:w/2, py=h-2-((x-min)/((max-min)||1))*(h-5);
-    d+=(pen?'L':'M')+px.toFixed(1)+' '+py.toFixed(1);pen=true;
-  }
-  const last=v[v.length-1];
-  return '<svg class="spark '+latTier(last)+'" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none" '+
-    'title="最近 '+n+' 次探测 · 均值 '+Math.round(v.reduce((a,b)=>a+b,0)/v.length)+'ms · 范围 '+min+'–'+max+'ms">'+
-    '<path d="'+d+'"/></svg>';
-}
-const AIt=v=>v==='ok'?'✓':v==='blocked'?'✗':v==='error'?'!':'·';
-function purityTag(p){const m={'纯净':'','代理标记':'warn','机房':'bad'};return '<span class="tag '+(m[p]??'mut')+'">'+esc(p||'未判定')+'</span>'}
-function renderNodes(){
-  const s=S.status,rs=S.regions||[];
-  const sel=$('#fRegion');
-  const sig=rs.map(r=>r.iso+':'+(r.healthy||0)).join(',');
-  if(sel.__sig!==sig){sel.__sig=sig;const v=sel.value;
-    sel.innerHTML='<option value="">全部地区</option>'+rs.map(r=>'<option value="'+esc(r.iso)+'">'+esc(r.zh)+' '+esc(r.iso)+' ('+(r.healthy||0)+')</option>').join('');
-    sel.value=v}
-  const subs=(s&&s.subscriptions)||[];
-  const selSub=$('#fSub');
-  const sigSub=subs.map(x=>x.id+':'+(x.count||0)+':'+(x.enabled===false?0:1)).join(',');
-  if(selSub.__sig!==sigSub){selSub.__sig=sigSub;const v=selSub.value;
-    selSub.innerHTML='<option value="">全部订阅</option>'+subs.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name||x.id)+' ('+(x.count||0)+')</option>').join('');
-    selSub.value=v}
-  $$('#strategySeg button').forEach(b=>setCls(b,'on',s.policy.strategy===b.dataset.s));
-  const manual=(s.policy||{}).selectMode==='manual';
-  $$('#selSeg button').forEach(b=>setCls(b,'on',(manual?'manual':'auto')===b.dataset.sel));
-  $$('.chip[data-k]').forEach(ch=>{const on=!!s.policy[ch.dataset.k];setCls(ch,'on',on);ch.setAttribute('aria-checked',on)});
-  const q=S.q.trim().toLowerCase();
-  const INFO=/^(剩余流量|套餐到期|距离下次重置|过期时间|官网|订阅)/;
-  const info=S.nodes.filter(n=>INFO.test(n.name||''));
-  let rows=S.nodes.filter(n=>!INFO.test(n.name||'')&&(!S.fRegion||n.region==='REGION-'+S.fRegion)&&(!S.fSub||n.sub===S.fSub)&&
-    (!q||(n.name+' '+(n.exitIp||'')+' '+(n.isp||'')).toLowerCase().includes(q))&&capOk(n));
-  const k=S.sort.k,d=S.sort.d;
-  rows=rows.slice().sort((a,b)=>{const va=a[k]??(k==='latencyMs'?1e9:''),vb=b[k]??(k==='latencyMs'?1e9:'');return (va>vb?1:va<vb?-1:0)*d});
-  $$('#nodeTable th').forEach(th=>{
-    const arrow=th.dataset.k===k?(d>0?'▲':'▼'):'';
-    let sp=th.querySelector('.dir');
-    if(!sp){sp=document.createElement('span');sp.className='dir';th.appendChild(sp)}
-    setText(sp,arrow);
-  });
-  const cur=s.plan&&s.plan.selected;
-  const realTotal=S.nodes.length-info.length;
-  setText($('#nodeHint'),'共 '+realTotal+' 个节点 · 显示 '+rows.length+' 个 · 生效地区 '+(cur||'—')+' · 地区内成员 '+S.nodes.filter(n=>n.inRegionGroup).length+' 个（fallback 取第一个健康节点）'+(info.length?' · '+info.map(n=>n.name).join(' · '):'')+(manual?' · 手动选：在「选用」列指定节点，淘汰节点也可选':''));
-  const empty=!rows.length;
-  show($('#nodeEmpty'),empty);
-  $('.table-wrap').style.display=empty?'none':'';
-  if(empty){
-    const filtered=realTotal>0;
-    setText($('#nodeEmptyTitle'),filtered?'没有匹配的节点':'没有节点');
-    setText($('#nodeEmptyText'),filtered?'当前筛选（地区 / 订阅 / 搜索词）下没有结果，放宽条件试试。':'到「订阅」页添加订阅链接，内核解析后节点会出现在这里。');
-    show($('#nodeEmptyBtn'),!filtered);
-  }
-  reconcile($('#nodeBody'),rows,n=>n.sub+'|'+n.name,()=>{
-    const tr=document.createElement('tr');
-    tr.innerHTML='<td class="c-region"></td><td class="c-name"></td><td class="opt c-ip"></td>'+
-      '<td class="n c-lat"></td><td class="n opt c-spd"></td><td class="c-ai"></td><td class="opt c-pur"></td>'+
-      '<td class="n opt c-ok"></td><td class="opt c-trend"></td><td class="c-st"></td><td class="c-sel"></td>';
-    tr.onclick=()=>nodeDetail(tr.__node);
-    return tr;
-  },(el,n)=>{
-    el.__node=n;
-    setCls(el,'dim',!manual&&!n.inRegionGroup);
-    setCls(el,'cur',manual?n.shell===(s.current&&s.current.shell):(n.inRegionGroup&&n.region===cur&&n.name===(s.current&&s.current.node)));
-    setHTML(el.querySelector('.c-region'),'<span class="tag acc">'+esc(n.regionZh||'?')+'</span>'+(n.regionSource==='exit'?'':'<span class="mut" title="尚未探测，地区来自节点名"> *</span>')+(n.mult?' <span class="small mut num">'+n.mult+'x</span>':''));
-    setHTML(el.querySelector('.c-name'),'<span title="'+esc(n.name)+'">'+esc(n.name)+'</span><span class="sub2">'+esc(n.sub||'')+'</span>');
-    setHTML(el.querySelector('.c-ip'),esc(n.exitIp||'—')+'<span class="sub2">'+esc(n.isp||'')+'</span>');
-    setHTML(el.querySelector('.c-lat'),n.latencyMs?'<span class="num '+latTier(n.latencyMs)+'" title="'+latTierName(n.latencyMs)+'">'+n.latencyMs+'</span><span class="small mut"> ms</span>':(n.alive===false?'<span class="lat-slow" title="慢 ≥400ms / 超时">超时</span>':'<span class="mut">—</span>'));
-    setHTML(el.querySelector('.c-spd'),n.speedMbps!=null?'<span class="num">'+n.speedMbps+'</span><span class="small mut"> Mbps</span>'+
-      (n.speedAt?'<span class="sub2">'+ago(n.speedAt)+'</span>':''):(n.speedError?'<span class="small" style="color:var(--bad-ink)" title="'+esc(n.speedError)+'">失败</span>':'<span class="mut">—</span>'));
-    setHTML(el.querySelector('.c-trend'),spark(n.history&&n.history.ms));
-    setHTML(el.querySelector('.c-ai'),'<span class="ai3" title="Google / Codex / Claude"><b class="'+AI(n.google)+'">'+AIt(n.google)+'</b><b class="'+AI(n.codex)+'">'+AIt(n.codex)+'</b><b class="'+AI(n.claude)+'">'+AIt(n.claude)+'</b></span>');
-    setHTML(el.querySelector('.c-pur'),purityTag(n.purity)+(n.riskScore!=null?'<span class="sub2 num">风险分 '+n.riskScore+'</span>':''));
-    setHTML(el.querySelector('.c-ok'),(n.okStreak??'—')+(n.failCount?'<span class="sub2" style="color:var(--bad-ink)">失败×'+n.failCount+'</span>':''));
-    setHTML(el.querySelector('.c-st'),(n.alive===false?'<span class="tag bad">离线</span>':!n.eligible?'<span class="tag warn" title="'+esc(n.excludeReason)+'">淘汰</span>':n.inRegionGroup?'<span class="tag">在组</span>':'<span class="tag mut">未入组</span>')+'<span class="sub2">'+ago(n.checkedAt)+'</span>');
-    setHTML(el.querySelector('.c-sel'),manual?(n.shell===(s.current&&s.current.shell)?'<span class="tag acc">使用中</span>':'<button class="btn sm" data-usenode="'+esc(n.shell)+'">选用</button>'):'<span class="small mut">自动</span>');
-  });
-}
-function nodeDetail(n){
-  if(!n)return;
-  const row=(k,v)=>'<dt>'+k+'</dt><dd>'+v+'</dd>';
-  openModal(n.name,
-    '<dl class="kv">'+
-    row('订阅',esc(n.sub||'—'))+row('地区',esc(n.regionZh||'')+' <code>'+esc(n.region||'')+'</code>'+(n.regionSource==='exit'?'（出口实测）':'（来自节点名，未探测）'))+
-    row('出口 IP','<span class="mono">'+esc(n.exitIp||'—')+'</span> '+esc(n.country||''))+
-    row('ISP',esc(n.isp||'—'))+row('延迟',n.latencyMs?'<span class="'+latTier(n.latencyMs)+'">'+n.latencyMs+' ms</span>':(n.alive===false?'<span class="lat-slow">超时</span>':'—'))+
-    row('AI 放行','Google '+esc(n.google||'未测')+' · Codex '+esc(n.codex||'未测')+' · Claude '+esc(n.claude||'未测'))+
-    row('纯净度',esc(n.purity||'未判定')+(n.riskScore!=null?' · 风险分 '+n.riskScore:''))+
-    row('机房 / 代理标记',(n.hosting==null?'未判定':n.hosting?'是':'否')+' / '+(n.proxyFlag?'有':'无'))+
-    row('连续成功 / 失败',(n.okStreak??'—')+' / '+(n.failCount||0))+
-    row('状态',n.alive===false?'离线':n.eligible?(n.inRegionGroup?'在组（fallback 成员）':'合格但未入组'):'淘汰：'+esc(n.excludeReason||''))+
-    row('上次画像',ago(n.checkedAt))+
-    row('时区错位',n.tzMismatch===true?'<span class="tag warn">错位</span> IP '+(n.ipTimezone||'未测')+' ↔ 设备本机':n.tzMismatch===false?'<span class="tag">一致</span>':'<span class="tag mut">未测</span>')+
-    row('中转延迟',n.relayMs!=null?'本机↔出口约 '+n.relayMs+' ms'+(n.relayVia==='cf-meta'?'（全程减出口 TCP 往返）':'（节点服务器 TCP 握手）'):'—')+
-    row('出口 TCP 往返',n.cfTcpRtt!=null?n.cfTcpRtt+' ms（Cloudflare 边缘测）':'—')+
-    row('外部情报 proxycheck','<span id="repCell">'+(n.repProxy===true?'<span class="tag warn">'+esc(n.repType||'proxy')+'</span> risk '+(n.repRisk!=null?n.repRisk:'—'):n.repProxy===false?'<span class="tag">未标记</span>':'<span class="tag mut">未测</span>')+'</span>')+
-    '</dl>',[{label:'关闭',primary:true}]);
-  if(n.repProxy==null&&n.exitIp){api('GET','rep?ip='+encodeURIComponent(n.exitIp)).then(d=>{const c=document.querySelector('#repCell');if(c&&d&&d.proxy!=null){c.innerHTML=d.proxy?'<span class="tag warn">'+esc(d.type||'proxy')+'</span> risk '+(d.risk!=null?d.risk:'—'):'<span class="tag">未标记</span>';}}).catch(()=>{});}
-}
-$$('.chip.cap').forEach(ch=>{
-  const flip=()=>{const k=ch.dataset.cap;S.cap[k]=!S.cap[k];setCls(ch,'on',S.cap[k]);ch.setAttribute('aria-checked',!!S.cap[k]);scheduleRender()};
-  ch.onclick=flip;ch.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}};
-});
-$('#bCapClear').onclick=()=>{S.cap={};$$('.chip.cap').forEach(ch=>{setCls(ch,'on',false);ch.setAttribute('aria-checked',false)});scheduleRender()};
-$('#bSpeedAll').onclick=()=>act('speed',{shells:null},'开始测速（逐个节点，约 8 秒/个）',1200);
-$('#fRegion').onchange=e=>{S.fRegion=e.target.value;scheduleRender()};
-$('#fSub').onchange=e=>{S.fSub=e.target.value;scheduleRender()};
-$('#fSearch').oninput=e=>{S.q=e.target.value;scheduleRender()};
-$$('#nodeTable th').forEach(th=>th.onclick=()=>{
-  const k=th.dataset.k;S.sort={k,d:S.sort.k===k?-S.sort.d:1};scheduleRender()});
-$$('#strategySeg button').forEach(b=>b.onclick=()=>act('strategy',{strategy:b.dataset.s},'策略已切换为'+(b.dataset.s==='fast'?'延迟优先':'稳定优先')));
-$$('#selSeg button').forEach(b=>b.onclick=()=>act('select',{mode:b.dataset.sel},b.dataset.sel==='manual'?'手动选：点节点行「选用」指定节点（含被淘汰）':'已恢复自动选：固定地区+策略'));
-document.addEventListener('click',e=>{const b=e.target.closest('[data-usenode]');if(!b)return;e.stopPropagation();act('select',{mode:'manual',node:b.dataset.usenode},'已手动选用该节点');},true);
-$$('.chip[data-k]').forEach(ch=>{
-  const flip=()=>act('settings',{policy:{[ch.dataset.k]:!S.status.policy[ch.dataset.k]}},'筛选条件已更新');
-  ch.onclick=flip;ch.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}});
-
-/* ── 订阅 ── */
-function renderSubs(){
-  renderSubAuto();
-  const list=S.status.subscriptions||[];
-  setText($('#subCount'),list.length+' 条');
-  show($('#subEmpty'),!list.length);show($('#subList'),!!list.length);
-  reconcile($('#subList'),list,x=>x.id,()=>{
-    const d=document.createElement('div');d.className='sub-item';
-    d.innerHTML='<b class="nm"></b><span class="tag mut ty"></span><span class="en"></span>'+
-      '<span class="url"></span><span class="sp"></span><span class="small mut ct num"></span>'+
-      '<span class="small mut up"></span><button class="btn sm tg"></button><button class="btn sm danger dl">删除</button>'+
-      '<div class="submeta" style="flex-basis:100%"><span class="small mut tf"></span><span class="small mut ex"></span>'+
-      '<span class="ubar" style="flex:1;min-width:120px;margin-top:0"><i></i></span></div>';
-    d.querySelector('.tg').onclick=()=>act('subscription/toggle',{id:d.dataset.key},'订阅状态已切换');
-    d.querySelector('.dl').onclick=()=>{
-      const x=(S.status.subscriptions||[]).find(v=>v.id===d.dataset.key);
-      openModal('删除订阅','<p class="mut" style="font-size:13px">确定删除「'+esc(x?x.name:'')+'」？其节点将从内核移除；正在使用这些节点的连接会切换到其他订阅的节点。</p>',
-        [{label:'取消'},{label:'删除',danger:true,fn:()=>act('subscription/delete',{id:d.dataset.key},'订阅已删除')}]);
-    };
-    return d;
-  },(el,x)=>{
-    setText(el.querySelector('.nm'),x.name||x.id);
-    setText(el.querySelector('.ty'),x.type==='file'?'本地文件':'链接');
-    setHTML(el.querySelector('.en'),x.enabled?'<span class="tag">启用</span>':'<span class="tag bad">已停用</span>');
-    setText(el.querySelector('.url'),x.url||x.path||'');
-    el.querySelector('.url').title=x.url||x.path||'';
-    setText(el.querySelector('.ct'),x.count!=null?x.count+' 节点':'未加载');
-    setText(el.querySelector('.up'),x.updatedAt?'更新 '+new Date(x.updatedAt).toLocaleString('zh-CN',{hour12:false}):'');
-    /* 流量账本：机场没给头就整行隐藏，不要显示一堆"未知" */
-    const inf=x.info,meta=el.querySelector('.submeta');
-    show(meta,!!inf);
-    if(inf){
-      const used=(inf.upload||0)+(inf.download||0),total=inf.total||0;
-      const pct=x.usage!=null?Math.round(x.usage*100):null;
-      setText(el.querySelector('.tf'),total?('已用 '+fmtB(used)+' / '+fmtB(total)+(pct!=null?'（'+pct+'%）':'')):'已用 '+fmtB(used));
-      let ex='未提供到期时间';
-      if(inf.expire){
-        const d=new Date(inf.expire*1000);
-        const left=x.daysLeft;
-        ex='到期 '+d.toLocaleDateString('zh-CN')+(left!=null?(left<0?'（已过期）':'（剩 '+Math.ceil(left)+' 天）'):'');
-      }
-      setText(el.querySelector('.ex'),ex);
-      const bar=el.querySelector('.ubar'),fill=bar.querySelector('i');
-      setW(fill,pct==null?0:pct);
-      setCls(bar,'warn',pct!=null&&pct>=80&&pct<95);
-      setCls(bar,'bad',(pct!=null&&pct>=95)||(x.daysLeft!=null&&x.daysLeft<0));
-    }
-    setText(el.querySelector('.tg'),x.enabled?'停用':'启用');
-  });
-}
-$('#bFocusSub').onclick=()=>$('#subUrl').focus();
-$('#bSubRefresh').onclick=()=>act('subscription/refresh',{id:null},'正在刷新订阅…',1500);
-$('#swSubAuto').onclick=()=>{
-  const cur=(((S.settings||{}).subAuto)||{}).enabled===true;
-  act('settings',{subAuto:{enabled:!cur}},'订阅自动更新已'+(!cur?'开启':'关闭'),800);
-};
-$('#swSubAuto').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#swSubAuto').click()}};
-$('#selSubInterval').onchange=e=>act('settings',{subAuto:{intervalSec:+$('#selSubInterval').value}},'自动更新间隔已保存',800);
-function renderSubAuto(){
-  const a=((S.settings||{}).subAuto)||{};
-  const on=a.enabled===true;
-  setCls($('#swSubAuto'),'on',on);setText($('#swSubAutoText'),on?'开':'关');
-  $('#swSubAuto').setAttribute('aria-checked',on);
-  const sel=$('#selSubInterval');
-  if(a.intervalSec&&document.activeElement!==sel)sel.value=String(a.intervalSec);
-  setText($('#subAutoState'),a.lastAt?('上次自动刷新 '+ago(a.lastAt)+(a.lastError?' · '+a.lastError:'')):(on?'等待首次自动刷新':'未开启'));
-}
-$('#bAddSub').onclick=async()=>{
-  const b=$('#bAddSub'),v=$('#subUrl').value.trim();
-  if(!v){toast('先粘贴订阅链接或文件路径','warn');$('#subUrl').focus();return}
-  b.disabled=true;setText($('#bAddSubText'),'预检中…');
-  try{
-    const r=await api('POST','subscription',{name:$('#subName').value.trim(),type:$('#subType').value,value:v});
-    toast(r.message||('已添加，内核解析到 '+(r.nodes??0)+' 个节点'));
-    if(r.nodes){$('#subUrl').value='';$('#subName').value=''}
-    tick(true);
-  }catch(e){toast('添加失败：'+e.message,'bad')}
-  finally{b.disabled=false;setText($('#bAddSubText'),'添加')}
-};
-
-/* ── 设置 ── */
-function renderSettings(){
-  renderRules();
-  const k=S.status.kernel,st=S.settings?S.settings.policy:S.status.policy;
-  setText($('#setTunState'),k.tun?'已开启':'关闭');
-  const ui=(S.settings||{}).ui||{};
-  setCls($('#swTray'),'on',ui.closeToTray!==false);setText($('#swTrayText'),ui.closeToTray!==false?'开':'关');
-  setCls($('#swAutoStart'),'on',!!ui.autoStart);setText($('#swAutoStartText'),ui.autoStart?'开':'关');
-  setText($('#ports'),'规则 '+(k.mixedPort||7899)+' · 探测 7898 · 控制 9791');
-  setHTML($('#legacyState'),k.legacyBound?'<span class="tag">已接管</span>':'<span class="tag warn">待接管</span>');
-  const setNum=(el,v)=>{if(document.activeElement!==el&&el.__v!==String(v)){el.__v=String(v);el.value=v}};
-  setNum($('#iProbe'),st.probeIntervalSec);setNum($('#iGuard'),st.guardIntervalSec);setNum($('#iHealth'),st.healthCheckIntervalSec);
-  setCls($('#swAutoFo'),'on',st.autoFailover);setText($('#swAutoFoText'),st.autoFailover?'开启':'关闭');
-  $('#swAutoFo').setAttribute('aria-checked',!!st.autoFailover);
-  const uc=((S.settings||{}).update)||{},us=S.update||{};
-  setText($('#updCur'),'v'+(us.current||'0.1.0'));
-  const setTxt=(el,v)=>{if(document.activeElement!==el&&el.__v!==String(v)){el.__v=String(v);el.value=v}};
-  setTxt($('#iUpdOwner'),uc.owner||'');setTxt($('#iUpdRepo'),uc.repo||'');
-  setText($('#updTokenState'),uc.tokenSet?'已配置':'未配置');
-  setCls($('#swUpdAuto'),'on',uc.autoCheck!==false);setText($('#swUpdAutoText'),uc.autoCheck!==false?'开':'关');
-  setText($('#updState'),us.checkedAt?('上次检查 '+ago(us.checkedAt)+' · '+(us.message||'')):(us.message||'尚未检查'));
-}
-$('#swTray').onclick=()=>act('settings',{ui:{closeToTray:!(((S.settings||{}).ui||{}).closeToTray!==false)}},'关闭行为已更新');
-$('#swAutoStart').onclick=()=>act('settings',{ui:{autoStart:!(((S.settings||{}).ui||{}).autoStart)}},'开机自启已更新');
-$('#swAutoFo').onclick=()=>{const cur=(S.settings?S.settings.policy:S.status.policy).autoFailover;
-  act('settings',{policy:{autoFailover:!cur}},'自动切换已'+(!cur?'开启':'关闭'))};
-$('#swAutoFo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#swAutoFo').click()}};
-$('#bRestart').onclick=()=>act('kernel',{action:'restart'},'内核重启中，约 5 秒后恢复',5000);
-$('#bStop').onclick=()=>openModal('停止内核','<p class="mut" style="font-size:13px">停止内核将关闭 TUN，所有流量恢复直连；需要境外网络的程序（agy 等）会断连。继续？</p>',
-  [{label:'取消'},{label:'停止内核',danger:true,fn:()=>act('kernel',{action:'stop'},'内核已停止，网络恢复直连')}]);
-$('#bSaveSettings').onclick=()=>act('settings',{policy:{
-  probeIntervalSec:+$('#iProbe').value||300,guardIntervalSec:+$('#iGuard').value||30,
-  healthCheckIntervalSec:+$('#iHealth').value||60}},'周期设置已保存');
-$('#swUpdAuto').onclick=()=>{const cur=(((S.settings||{}).update)||{}).autoCheck!==false;
-  act('settings',{update:{autoCheck:!cur}},'启动时自动检查已'+(!cur?'开启':'关闭'))};
-$('#swUpdAuto').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#swUpdAuto').click()}};
-$('#bSaveUpd').onclick=()=>{
-  const body={update:{owner:$('#iUpdOwner').value.trim(),repo:$('#iUpdRepo').value.trim()}};
-  const tk=$('#iUpdToken').value;if(tk)body.update.token=tk;
-  api('POST','settings',body).then(()=>{$('#iUpdToken').value='';return api('GET','settings')})
-    .then(s=>{S.settings=s;scheduleRender();toast('更新设置已保存')})
-    .catch(e=>toast('保存失败：'+e.message,'bad'));
-};
-$('#bCheckUpd').onclick=()=>act('update/check',{},'正在检查更新…',1500);
-
-/* ── 自定义分流规则 ── */
-/* 每条规则一行；点行展开看它累计命中的流量与访问目标（数据来自 /rulestats）。
-   展开状态存在 S.ruleOpen 里，轮询刷新不会把展开的明细合上。 */
-function ruleStatsOf(id){
-  const rs=(S.rulestats||{}).rules||[];
-  return rs.find(r=>r.id===id)||null;
-}
-function renderRules(){
-  const d=((S.settings||{}).rules)||{},list=d.custom||[];
-  setText($('#ruleCount'),list.length?('已启用 '+list.filter(x=>x.enabled!==false).length+' / '+list.length+' 条'):'暂无自定义规则');
-  const box=$('#ruleList');
-  if(!list.length){setHTML(box,'<div class="small mut" style="padding:6px 0">还没有自定义规则。上面填一条再点「添加」。</div>');return}
-  if(!S.ruleOpen)S.ruleOpen={};
-  reconcile(box,list,x=>x.id,()=>{
-    const wrap=document.createElement('div');wrap.className='rule-item';
-    wrap.innerHTML=
-      '<div class="setrow rule-head" role="button" tabindex="0" aria-expanded="false">'+
-        '<span class="caret" aria-hidden="true">▸</span>'+
-        '<span class="rule-hit grow"></span>'+
-        '<span class="small mut rs"></span>'+
-        '<button class="btn sm tg"></button><button class="btn sm danger dl">删除</button>'+
-      '</div>'+
-      '<div class="rule-detail" hidden></div>';
-    const head=wrap.querySelector('.rule-head');
-    const toggle=()=>{
-      const id=wrap.dataset.key;
-      S.ruleOpen[id]=!S.ruleOpen[id];
-      renderRules();
-    };
-    head.onclick=e=>{if(e.target.closest('button'))return;toggle()};
-    head.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}};
-    wrap.querySelector('.tg').onclick=e=>{e.stopPropagation();
-      act('rules',{action:'toggle',id:wrap.dataset.key,enabled:wrap.__on!==true},'规则状态已更新',600)};
-    wrap.querySelector('.dl').onclick=e=>{e.stopPropagation();
-      act('rules',{action:'delete',id:wrap.dataset.key},'规则已删除',600)};
-    return wrap;
-  },(el,x)=>{
-    el.__on=x.enabled!==false;
-    setText(el.querySelector('.rule-hit'),x.rule);
-    setText(el.querySelector('.tg'),el.__on?'停用':'启用');
-    setCls(el,'dim',!el.__on);
-    const open=!!S.ruleOpen[x.id];
-    const head=el.querySelector('.rule-head');
-    head.setAttribute('aria-expanded',open?'true':'false');
-    setText(el.querySelector('.caret'),open?'▾':'▸');
-    const st=ruleStatsOf(x.id);
-    /* 行内摘要：命中数 + 累计流量，没命中过就明确写"暂无命中" */
-    const sum=(st&&(st.hits||st.up||st.down))
-      ?('命中 '+st.hits+' 次 · ↓'+fmtB(st.down)+' ↑'+fmtB(st.up)+(st.live?' · '+st.live+' 条活跃':''))
-      :'暂无命中';
-    setText(el.querySelector('.rs'),sum);
-    const det=el.querySelector('.rule-detail');
-    show(det,open);
-    if(open)setHTML(det,ruleDetailHTML(st));
-  });
-}
-function ruleDetailHTML(st){
-  if(!st||!(st.hits||st.up||st.down)){
-    return '<div class="small mut" style="padding:4px 0 8px">这条规则还没有命中过任何连接。'+
-      '代理开启后，匹配该规则的流量会累计到这里。</div>';
-  }
-  const hosts=st.hosts||[];
-  let h='<div class="rule-kv">'+
-    '<div><span class="small mut">累计命中</span><b>'+st.hits+' 次</b></div>'+
-    '<div><span class="small mut">累计下行</span><b>'+fmtB(st.down)+'</b></div>'+
-    '<div><span class="small mut">累计上行</span><b>'+fmtB(st.up)+'</b></div>'+
-    '<div><span class="small mut">访问目标</span><b>'+hosts.length+' 个</b></div>'+
-  '</div>';
-  if(st.lastAt)h+='<div class="small mut" style="padding:2px 0 6px">最近命中 '+ago(st.lastAt)+'</div>';
-  if(!hosts.length){
-    h+='<div class="small mut">没有记录到访问目标（该规则的载荷无法反查域名）。</div>';
-    return h;
-  }
-  h+='<div class="table-wrap"><table class="conn-tbl" aria-label="规则访问明细">'+
-    '<thead><tr><th>访问目标</th><th style="text-align:right">次数</th>'+
-    '<th style="text-align:right">下行</th><th style="text-align:right">上行</th>'+
-    '<th style="text-align:right">最近</th></tr></thead><tbody>';
-  for(const x of hosts){
-    h+='<tr><td class="c-host">'+esc(x.host)+'</td>'+
-      '<td class="n">'+x.n+'</td>'+
-      '<td class="n">'+fmtB(x.down)+'</td><td class="n">'+fmtB(x.up)+'</td>'+
-      '<td class="n">'+ago(x.at)+'</td></tr>';
-  }
-  h+='</tbody></table></div>';
-  return h;
-}
-$('#selRuleTarget').onchange=e=>{
-  const v=e.target.value,i=$('#iRule');
-  if(!v)return;
-  const parts=i.value.split(',').map(s=>s.trim()).filter(Boolean);
-  if(parts.length>=2){parts[parts.length-1]=v;i.value=parts.join(',')}
-  else{i.value=i.value.replace(/,\s*$/,'')+(i.value?',':'')+v}
-  e.target.value='';i.focus();
-};
-$('#bAddRule').onclick=async()=>{
-  const v=$('#iRule').value.trim();
-  if(!v){toast('先填一条规则，例如 DOMAIN-SUFFIX,example.com,DIRECT','warn');$('#iRule').focus();return}
-  try{
-    await api('POST','rules',{action:'add',rule:v});
-    $('#iRule').value='';
-    S.settings=await api('GET','settings');renderRules();
-    toast('规则已添加并重载内核');
-  }catch(e){toast('添加失败：'+e.message,'bad')}
-};
-$('#iRule').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#bAddRule').click()}};
-$('#bRuleStatsReset').onclick=()=>openModal('清空规则统计',
-  '<p class="mut" style="font-size:13px">确定清空所有规则的累计流量与访问记录？规则本身不会被删除。</p>',
-  [{label:'取消'},{label:'清空',danger:true,fn:async()=>{
-    try{S.rulestats=await api('POST','rulestats/reset',{});renderRules();toast('规则统计已清空')}
-    catch(e){toast('清空失败：'+e.message,'bad')}
-  }}]);
-
-/* ── 日志 ── */
-/* ── 更新横幅：发现新版只提示，点「立即更新」才下载安装 ── */
-function renderUpdate(){
-  const u=S.update,bar=$('#updBar');
-  if(!u){show(bar,false);return}
-  const L=u.latest||{},st=u.state,p=u.progress||{};
-  const dismissed=!!(S.updDismissed&&L.version&&S.updDismissed===L.version);
-  const visible=(st==='available'||st==='downloading'||st==='ready'||st==='installing')||(st==='error'&&!!L.version);
-  show(bar,visible&&!dismissed);
-  if(!visible)return;
-  setCls(bar,'err',st==='error');
-  const pct=p.total?Math.min(100,Math.round(p.done/p.total*100)):0;
-  if(st==='downloading'){setText($('#updTitle'),'正在下载 '+(L.version||''));setText($('#updSub'),fmtB(p.done)+' / '+fmtB(p.total)+' · '+pct+'%')}
-  else if(st==='ready'){setText($('#updTitle'),'新版本 '+(L.version||'')+' 已下载');setText($('#updSub'),'点「立即更新」静默安装并自动重启，订阅与设置保留')}
-  else if(st==='installing'){setText($('#updTitle'),'正在安装 '+(L.version||''));setText($('#updSub'),'安装完成后自动启动新版本，请勿关闭窗口')}
-  else if(st==='error'){setText($('#updTitle'),'更新失败');setText($('#updSub'),u.message||'')}
-  else{setText($('#updTitle'),'发现新版本 '+(L.version||''));setText($('#updSub'),'当前 v'+(u.current||'')+' · 不会打断代理，点「立即更新」才下载安装')}
-  show($('#updProg'),st==='downloading');setW($('#updProgBar'),pct);
-  setText($('#bUpdNow'),st==='ready'?'立即更新':st==='downloading'?'下载中…':st==='installing'?'安装中…':'下载并更新');
-  $('#bUpdNow').disabled=(st==='downloading'||st==='installing');
-}
-$('#bUpdNow').onclick=()=>{
-  const u=S.update||{};
-  if(u.state==='ready'){
-    openModal('安装更新','<p class="mut" style="font-size:13px">将静默安装 <b>'+esc(u.installer||'')+'</b> 并自动重启 ladder。安装期间代理会短暂中断；订阅、设置与节点画像保留。</p>',
-      [{label:'取消'},{label:'安装并重启',primary:true,fn:()=>act('update/install',{},'正在安装并重启…')}]);
-    return;
-  }
-  act('update/download',{},'开始下载更新包…');
-};
-$('#bUpdLater').onclick=()=>{const L=(S.update||{}).latest||{};S.updDismissed=L.version||'1';renderUpdate();toast('已隐藏本次提示，可在设置页重新检查')};
-$('#bUpdNotes').onclick=()=>{const L=(S.update||{}).latest||{};
-  openModal('更新说明 · '+(L.version||''),'<pre class="explain" style="white-space:pre-wrap;max-height:46vh;overflow:auto;font:12.5px/1.55 var(--font);margin:0">'+esc(L.notes||'（该版本没有发布说明）')+'</pre>',
-    [{label:'关闭',primary:true}])};
-
-/* ── 实时流量：速率由后端差分给出，这里只做格式化 ── */
-function fmtRate(b){return fmtB(b||0)+'/s'}
-function renderTraffic(){
-  const t=S.traffic;
-  if(!t||!t.ok){['#kDown','#kUp','#kTotal','#kConns'].forEach(i=>setText($(i),'—'));
-    setText($('#kDownSub'),'内核未运行');setText($('#kUpSub'),'—');setText($('#kTotalSub'),'—');setText($('#kConnsSub'),'—');return}
-  setText($('#kDown'),fmtRate(t.down));setText($('#kUp'),fmtRate(t.up));
-  setText($('#kDownSub'),'峰值 '+fmtRate(t.peakDown));setText($('#kUpSub'),'峰值 '+fmtRate(t.peakUp));
-  setText($('#kTotal'),fmtB((t.downTotal||0)+(t.upTotal||0)));
-  setText($('#kTotalSub'),'↓ '+fmtB(t.downTotal)+' · ↑ '+fmtB(t.upTotal));
-  setText($('#kConns'),t.connections||0);
-  setText($('#kConnsSub'),'内存 '+fmtB(t.memory||0));
-}
-/* ── 连接与规则命中 ── */
-function renderConns(){
-  const d=S.conns,body=$('#connBody');
-  if(!d){return}
-  const list=d.list||[];
-  setText($('#connCount'),(d.total||0)+' 条连接'+(list.length<(d.total||0)?'（显示前 '+list.length+'）':''));
-  show($('#connEmpty'),!list.length);
-  const wrap=body.closest('.table-wrap');if(wrap)wrap.style.display=list.length?'':'none';
-  reconcile(body,list,x=>x.id||(x.host+x.dstPort),()=>{
-    const tr=document.createElement('tr');
-    tr.innerHTML='<td class="c-host"></td><td class="opt c-proc"></td><td class="n c-port"></td>'+
-      '<td class="c-rule"></td><td class="c-chain"></td><td class="n c-dl"></td><td class="n c-ul"></td>';
-    return tr;
-  },(el,x)=>{
-    setHTML(el.querySelector('.c-host'),'<span title="'+esc(x.dstIp||'')+'">'+esc(x.host||'—')+'</span>');
-    const p=x.process?String(x.process).split(/[\\/]/).pop():'';
-    setText(el.querySelector('.c-proc'),p||'—');el.querySelector('.c-proc').title=x.process||'';
-    setText(el.querySelector('.c-port'),x.dstPort??'—');
-    /* 规则命中：类型 + 载荷，没命中规则时明确写"未匹配"而不是留空 */
-    setHTML(el.querySelector('.c-rule'),x.rule?'<span class="rule-hit">'+esc(x.rule)+'</span>'+
-      (x.rulePayload?'<span class="sub2">'+esc(x.rulePayload)+'</span>':''):'<span class="mut">未匹配</span>');
-    setHTML(el.querySelector('.c-chain'),(x.chains||[]).length?(x.chains||[]).map(c=>'<span class="tag">'+esc(c)+'</span>').join(' '):'<span class="mut">—</span>');
-    setText(el.querySelector('.c-dl'),fmtB(x.download));setText(el.querySelector('.c-ul'),fmtB(x.upload));
-  });
-}
-function renderSpeed(){
-  const sp=S.speed||{},el=$('#speedState');
-  if(!sp.running){setText(el,sp.at?('上次测速 '+ago(sp.at)):'') ;return}
-  setText(el,'测速中 '+(sp.done||0)+' / '+(sp.total||0)+(sp.shell?' · '+(sp.shell.split('-').pop()||''):''));
-}
-async function pollFast(){
-  /* 速率要 1 秒级才像"实时"，但只在相关页签拉，避免后台空转 */
-  if(!S.booted||document.visibilityState!=='visible')return;
-  try{
-    if(S.tab==='status'){S.traffic=await api('GET','traffic');renderTraffic()}
-    else if(S.tab==='conns'){
-      S.conns=await api('GET','connections');
-      /* 规则统计跟着连接一起拉：/connections 那一拍已经把流量累计进去了 */
-      try{S.rulestats=await api('GET','rulestats')}catch(e){}
-      renderConns();renderRules();
-    }
-    if(S.tab==='nodes'){S.speed=await api('GET','speed');renderSpeed()}
-  }catch(e){}
-}
-setInterval(pollFast,1000);
-$('#bConnRefresh').onclick=()=>api('GET','connections').then(d=>{S.conns=d;renderConns()})
-  .then(()=>api('GET','rulestats')).then(s=>{S.rulestats=s;renderRules()})
-  .catch(e=>toast('刷新失败：'+e.message,'bad'));
-
-async function loadLogs(){
-  try{S.logs=await api('GET','logs?n=300')||[];renderLogs()}
-  catch(e){toast('日志加载失败：'+e.message,'bad')}
-}
-function renderLogs(){
-  const rows=S.logLevel?S.logs.filter(x=>x.level===S.logLevel):S.logs;
-  setText($('#logCount'),'ladder.log · 显示 '+rows.length+' / '+S.logs.length+' 条');
-  const box=$('#logBox');
-  const sig=S.logLevel+'|'+rows.length+'|'+(rows[0]?rows[0].at:'');
-  if(box.__sig===sig)return;box.__sig=sig;
-  const frag=document.createDocumentFragment();
-  for(const x of rows){
-    const sp=document.createElement('span');sp.className=x.level;
-    sp.textContent=new Date(x.at*1000).toLocaleString('zh-CN',{hour12:false})+' '+x.level.padEnd(7)+' '+String(x.mod||'').padEnd(6)+' '+x.msg+'\n';
-    frag.appendChild(sp);
-  }
-  box.innerHTML='';box.appendChild(frag);
-}
-$('#bRefreshLog').onclick=loadLogs;
-$$('.chip[data-lv]').forEach(ch=>ch.onclick=()=>{
-  S.logLevel=ch.dataset.lv;
-  $$('.chip[data-lv]').forEach(x=>setCls(x,'on',x===ch));
-  renderLogs();
-});
-
-/* ── 模型连通页 ── */
-function fmtB(n){n=n||0;if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
-function capProvName(id){const c=S.capture;if(!c)return id;const p=(c.providers||[]).find(x=>x.id===id);return p?p.name:id;}
-function capProbeTag(pr){if(!pr)return '<span class="tag">未探针</span>';
-  if(pr.label==='ok')return '<span class="tag ok">接通</span>';
-  if(pr.label==='blocked')return '<span class="tag warn">风控</span>';
-  return '<span class="tag bad">不通</span>';}
-function renderCapture(){
-  const c=S.capture;if(!c)return;
-  const provs=c.providers||[];
-  $('#capProviders').innerHTML=provs.map(p=>{const pr=(c.probes||{})[p.id];
-    return '<div class="cap-card"><b>'+esc(p.name)+'</b><div>'+capProbeTag(pr)+(pr?' <span class="small mut">'+(pr.status==null?'超时':pr.status)+' · '+pr.ms+' ms</span>':'')+'</div><div><button class="btn sm" data-probe="'+p.id+'">探针</button></div></div>';}).join('');
-  $('#capChips').innerHTML=[''].concat(provs.map(p=>p.id)).map(id=>'<button class="chip'+(S.capF===id?' on':'')+'" data-capf="'+id+'">'+(id?esc(capProvName(id)):'全部')+'</button>').join('');
-  const rows=(c.done||[]).concat((c.active||[]).map(a=>Object.assign({},a,{active:true})));
-  const flt=rows.filter(r=>!S.capF||r.provider===S.capF);
-  setText($('#capCount'),'会话 '+flt.length+' / '+rows.length+' · 进行中 '+(c.active||[]).length);
-  show($('#capEmpty'),!flt.length);
-  $('#capBody').innerHTML=flt.slice(0,120).map(r=>{
-    const res=r.active?'<span class="tag warn">进行中</span>':(r.result==='ok'?'<span class="tag ok">接通</span>':'<span class="tag bad">无数据</span>');
-    return '<tr><td class="small mut">'+new Date(r.first*1000).toLocaleTimeString('zh-CN',{hour12:false})+'</td><td>'+esc(capProvName(r.provider))+'</td><td class="mono small">'+esc(r.host)+'</td><td class="small">'+esc(r.chain||'—')+'</td><td class="small">'+(r.active?(r.age!=null?r.age+' s':'…'):(r.dur!=null?r.dur+' s':'—'))+'</td><td class="small mono">'+fmtB(r.up)+' / '+fmtB(r.down)+'</td><td>'+res+'</td></tr>';}).join('');
-}
-document.addEventListener('click',e=>{
-  const pb=e.target.closest('[data-probe]');
-  if(pb){toast('探针进行中…');api('POST','capture/probe',{provider:pb.dataset.probe}).then(()=>api('GET','capture')).then(c=>{S.capture=c;renderCapture();toast('探针完成');}).catch(err=>toast('探针失败：'+err.message,'bad'));return;}
-  const cf=e.target.closest('[data-capf]');
-  if(cf){S.capF=cf.dataset.capf;renderCapture();}
-});
-$('#bCapProbeAll').onclick=()=>{toast('全厂商探针进行中…');api('POST','capture/probe',{}).then(()=>api('GET','capture')).then(c=>{S.capture=c;renderCapture();toast('全厂商探针完成');}).catch(err=>toast('探针失败：'+err.message,'bad'));};
-
-/* ── 动作统一入口：一个意图多条通路，反馈同一套 ── */
-async function act(path,body,msg,delay){
-  try{await api('POST',path,body);if(msg)toast(msg);
-    if(delay)setTimeout(()=>tick(true),delay);else tick(true)}
-  catch(e){toast('操作失败：'+e.message,'bad')}
-}
-$$('#modeSeg button').forEach(b=>b.onclick=()=>{const on=((S.status||{}).kernel||{}).mode!=='direct';
-  act('arm',{arm:b.dataset.arm},'已预选 '+ARMS[b.dataset.arm][0]+(on?'（开启中：立即热切换）':'（打开开关后生效）'));});
-$('#proxySwitch').onchange=e=>act('proxy',{on:e.target.checked},e.target.checked?'代理已开启：按预选模式接通':'代理已关闭：恢复直连');
-$('#bProbeAll').onclick=()=>act('probe',{scope:'all'},'已触发全量探测');
-$('#bProbeNodes').onclick=()=>{if((((S.status||{}).kernel)||{}).mode==='direct'){toast('直连模式不跑探测轮：先打开顶部代理开关，再重测延迟','warn');return}act('probe',{scope:'all'},'已触发重测：延迟与纯净度逐行刷新')};
-$('#bProbeRegion').onclick=()=>act('probe',{scope:'region'},'已触发当前地区探测');
-
-/* ── 四态切换（演示控件；live 下由真实连接状态驱动）── */
-function forceState(name){
-  S.forcedState=name==='data'?'':name;
-  if(name==='empty'){
-    if(S.demo&&DEMO&&!DEMO.__subs){DEMO.__subs=DEMO.status.subscriptions;DEMO.status.subscriptions=[]}
-    switchTab('subs');
-    show($('#page-subs'),true);show($('#st-loading'),false);show($('#st-error'),false);
-    scheduleRender();return;
-  }
-  if(S.demo&&DEMO&&DEMO.__subs){DEMO.status.subscriptions=DEMO.__subs;DEMO.__subs=null}
-  ['status','nodes','capture','conns','subs','settings','logs'].forEach(t=>show($('#page-'+t),name==='data'&&t===S.tab));
-  show($('#st-loading'),name==='loading');
-  show($('#st-error'),name==='error');
-  if(name==='data')scheduleRender();
-}
-$$('[data-go]').forEach(b=>b.onclick=()=>forceState(b.dataset.go));
-
-/* ── 关键屏声明：截图器只枚举它 ── */
-window.__UI_CAPTURE__={
-  reset:async()=>{closeModal();forceState('data');switchTab('status');
-    await new Promise(r=>setTimeout(r,400))},
-  states:[
-    {id:'data',label:'状态总览'},
-    {id:'nodes',label:'节点矩阵',go:async()=>{forceState('data');switchTab('nodes')}},
-    {id:'filtered',label:'节点筛选中',go:async()=>{forceState('data');switchTab('nodes');
-      const sel=document.querySelector('#fRegion');sel.value='JP';sel.dispatchEvent(new Event('change'))}},
-    {id:'detail',label:'节点详情弹窗',go:async()=>{forceState('data');switchTab('nodes');
-      await new Promise(r=>setTimeout(r,300));const tr=document.querySelector('#nodeBody tr');if(tr)tr.click()}},
-    {id:'subs',label:'订阅管理',go:async()=>{forceState('data');switchTab('subs')}},
-    {id:'settings',label:'设置',go:async()=>{forceState('data');switchTab('settings')}},
-    {id:'confirm',label:'停止内核确认',go:async()=>{forceState('data');switchTab('settings');
-      document.querySelector('#bStop').click()}},
-    {id:'logs',label:'日志',go:async()=>{forceState('data');switchTab('logs')}},
-    {id:'empty',label:'空状态',go:async()=>forceState('empty')},
-    {id:'loading',label:'加载态',go:async()=>forceState('loading')},
-    {id:'error',label:'异常态',go:async()=>forceState('error')}
-  ]};
-
-/* ── 出口纯净度体检：WebRTC / 机房 / 代理标记 / 时区 / 中转 ── */
-const AUDIT={running:false,last:null};
-function sevTag(s){return s==='bad'?'<span class="tag bad">严重</span>':s==='warn'?'<span class="tag warn">警告</span>':s==='ok'?'<span class="tag">通过</span>':'<span class="tag mut">未测</span>'}
-function curProf(){const c=S.status&&S.status.current;return (S.nodes||[]).find(n=>c&&n.name===c.node)||{}}
-async function browserMeta(){
-  const ts=[];let j=null;
-  for(let i=0;i<3;i++){
-    const t0=performance.now();
-    const r=await fetch('https://speed.cloudflare.com/meta',{cache:'no-store'});
-    const ms=performance.now()-t0;
-    if(!r.ok)throw new Error('meta HTTP '+r.status);
-    j=await r.json();ts.push(ms);
-  }
-  ts.sort((a,b)=>a-b);
-  return {j,rtt:Math.round(ts[1])};
-}
-function webrtcIPs(timeoutMs){
-  return new Promise(res=>{
-    const ips=new Set();let pc;
-    try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});}catch(e){res(null);return}
-    let settled=false;
-    const done=()=>{if(settled)return;settled=true;try{pc.close()}catch(e){};res([...ips])};
-    const t=setTimeout(done,timeoutMs);
-    pc.onicecandidate=e=>{
-      if(!e.candidate){clearTimeout(t);done();return}
-      const c=e.candidate.candidate||'';
-      if(/typ srflx/.test(c)){
-        const ip=c.split(/\s+/)[4];
-        if(ip&&!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|127\.|169\.254\.|0\.)/.test(ip))ips.add(ip);
-      }
-    };
-    try{pc.createDataChannel('audit');pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(()=>{clearTimeout(t);done()});}
-    catch(e){clearTimeout(t);done()}
-  });
-}
-async function browserDnsLeak(){
-  const id=String(Math.floor(1e9+Math.random()*9e9));
-  try{await fetch('https://'+id+'.bash.ws',{cache:'no-store',mode:'no-cors'});}catch(e){}
-  try{const r=await fetch('https://bash.ws/dnsleak/test/'+id,{cache:'no-store'});
-    if(!r.ok)return null;const j=await r.json();return Array.isArray(j)?j:null;}catch(e){return null;}
-}
-async function runAudit(){
-  if(AUDIT.running)return;
-  AUDIT.running=true;$('#bAudit').disabled=true;setText($('#bAudit'),'体检中…');
-  const rep={at:Date.now()/1000};const rows=[];
-  let meta=null,rtt=null,rtc=null,geo=null;
-  try{const m=await browserMeta();meta=m.j;rtt=m.rtt}catch(e){rep.metaError=String(e.message||e)}
-  try{rtc=await webrtcIPs(6000)}catch(e){rtc=null}
-  try{const r=await fetch('http://ip-api.com/json/?fields=status,proxy,hosting,query,timezone,offset,isp,as',{cache:'no-store'});if(r.ok)geo=await r.json()}catch(e){}
-  let dns=null;try{dns=await browserDnsLeak()}catch(e){}
-  const srv=S.audit||{},prof=curProf();
-  const httpIp=(meta&&meta.clientIp)||(geo&&geo.query)||srv.exitIp||prof.exitIp||null;
-  rep.exitIp=httpIp;rep.browserRtt=rtt;rep.cfTcpRtt=meta?meta.clientTcpRtt:null;
-  rep.dnsResolvers=dns;rep.dnsExitCC=(geo&&geo.countryCode)||null;
-  /* 1 WebRTC 泄露 */
-  rep.webrtcIPs=rtc;
-  if(rtc===null){rows.push(['WebRTC 泄露','mut','浏览器不支持 WebRTC 或 STUN 被禁，未测']);rep.webrtcLeak=null}
-  else if(!rtc.length){rows.push(['WebRTC 泄露','ok','未收集到公网 STUN 候选，无泄露面']);rep.webrtcLeak=false}
-  else if(httpIp&&rtc.every(ip=>ip===httpIp)){rows.push(['WebRTC 泄露','ok','STUN 公网地址与 HTTP 出口一致：'+rtc.join(', ')]);rep.webrtcLeak=false}
-  else{rows.push(['WebRTC 泄露','bad','STUN 看到 '+rtc.join(', ')+'，HTTP 出口为 '+(httpIp||'未知')+' —— 网站可借此看到未经代理的真实地址']);rep.webrtcLeak=true}
-  /* 2 机房 / 数据中心 */
-  const ext0=srv.extRep||{};
-  const hosting0=(geo&&geo.status==='success')?geo.hosting:(srv.hosting!=null?srv.hosting:prof.hosting);
-  const hosting=hosting0===true||ext0.type==='DCH'?true:hosting0;
-  rep.hosting=hosting;
-  const asn=(geo&&geo.as)||srv.as||prof.as||'';
-  rows.push(['机房 / 数据中心 IP',hosting===true?'warn':hosting===false?'ok':'mut',
-    hosting===true?('出口属托管/云服务网络'+(asn?'（'+esc(asn)+'）':'')+'，非家庭宽带'):hosting===false?'非机房网络（家宽/移动）':'情报缺失，未判定']);
-  /* 3 代理 / VPN 标记 */
-  const proxy0=(geo&&geo.status==='success')?geo.proxy:(srv.proxyFlag!=null?srv.proxyFlag:prof.proxyFlag);
-  const proxy=proxy0===true||ext0.proxy===true?true:proxy0;
-  rep.proxyFlag=proxy;
-  rows.push(['代理 / VPN 标记',proxy===true?'warn':proxy===false?'ok':'mut',
-    (proxy===true?'公开情报库标记该 IP 为代理/VPN 出口':proxy===false?'情报库未标记为代理/VPN':'情报缺失，未判定')+(ext0.proxy?' · proxycheck: '+esc(ext0.type||'proxy')+' · risk '+ext0.risk:'')]);
-  /* 4 时区错位 */
-  const devOff=-new Date().getTimezoneOffset()*60;
-  const devTz=(Intl.DateTimeFormat().resolvedOptions().timeZone)||'本机';
-  const ipOff=(geo&&geo.offset!=null)?geo.offset:(srv.ipOffset!=null?srv.ipOffset:prof.offset);
-  const ipTz=(geo&&geo.timezone)||(meta&&meta.timezone)||srv.ipTimezone||prof.ipTimezone||'—';
-  const tzMis=ipOff!=null?int_cmp(ipOff,devOff):null;
-  rep.tzMismatch=tzMis;rep.ipTimezone=ipTz;rep.deviceOffset=devOff;rep.ipOffset=ipOff;
-  rows.push(['IP 时区 ↔ 系统时区',tzMis===true?'warn':tzMis===false?'ok':'mut',
-    'IP：'+esc(ipTz)+' · 设备：'+esc(devTz)+(tzMis===true?' —— 异地出口特征':tzMis===false?' —— 一致':'')]);
-  /* 5 中转延迟 */
-  const tcp=meta?meta.clientTcpRtt:(srv.cfTcpRtt!=null?srv.cfTcpRtt:prof.cfTcpRtt);
-  const cfRelay=(rtt!=null&&tcp!=null)?Math.max(0,rtt-tcp):null;
-  const relay=cfRelay!=null?cfRelay:(srv.relayMs!=null?srv.relayMs:prof.relayMs);
-  rep.relayMs=relay;rep.relayVia=cfRelay!=null?'cf-meta':(srv.relayVia||prof.relayVia||'tcp-node');rep.ipTimezone=rep.ipTimezone||srv.ipTimezone||prof.ipTimezone||prof.timezone||null;
-  rows.push(['中转延迟特征',relay==null?'mut':relay>120?'warn':'ok',
-    relay==null?'浏览器往返与节点握手均缺失，未测':
-    cfRelay!=null?('浏览器往返 '+(rtt!=null?rtt+' ms':'—')+' · 出口 TCP 往返 '+(tcp!=null?tcp+' ms':'—')+'（Cloudflare 边缘测）· 差 '+relay+' ms'+(relay>120?' —— 设备与出口之间隔着一段较远中转':'')):
-    ('本机↔节点服务器 TCP 握手 '+relay+' ms（设备↔出口隧道段）'+(relay>120?' —— 中转较远':''))]);
-  /* 6 DNS 解析器国家 ↔ 出口国家 */
-  const dnsList=dns||((srv.dnsServer||{}).resolvers)||null;
-  const exitCC=rep.dnsExitCC||((srv.dnsServer||{}).exitCountry)||prof.countryCode||null;
-  const dnsMis=(dnsList&&exitCC)?dnsList.some(r=>(r.country||'').toUpperCase()!==exitCC.toUpperCase()):null;
-  rep.dnsMismatch=dnsMis;
-  const dnsTxt=dnsList?[...new Set(dnsList.map(r=>r.country_name||r.country||'?'))].join(', '):null;
-  const dcfg=srv.dnsConfig||{};
-  const dnsSev=dnsMis===true?'warn':dnsMis===false?'ok':(dcfg.fallbackCn?(exitCC&&exitCC!=='CN'?'warn':'ok'):'mut');
-  const dnsBody=dnsList?('解析器：'+esc(dnsTxt||'—')+' · 出口国家：'+esc(exitCC||'—')+(dnsMis?' —— 域名会被其它国家解析器看到（DNS 泄漏）':'')):(dcfg.fallbackCn?(exitCC&&exitCC!=='CN'?('内核 DNS 配置：境外域名 fallback 经国内 DoH（'+esc((dcfg.cnHosts||[]).join(', '))+'）—— 配置级潜在泄漏；bash.ws 实测不可达'):('内核 DNS 配置：境外 fallback 经国内 DoH（'+esc((dcfg.cnHosts||[]).join(', '))+'）；当前大陆出口属正常，切境外出口时会泄漏')):'bash.ws 不可达，未测');
-  rows.push(['DNS 解析器国家 ↔ IP 国家',dnsSev,dnsBody]);
-  /* 7 大陆分流双出口 */
-  const de=srv.dualExit||{};
-  rows.push(['大陆分流：双出口',de.verdict==null?'mut':de.verdict==='leak'?'warn':'ok',
-    de.cnIp&&de.foreignIp?('大陆出口 '+de.cnIp+' · 境外出口 '+de.foreignIp+(de.verdict==='split-design'?' —— 规则分流设计：大陆直连 / 境外走代理':de.verdict==='single'?' —— 单一出口':de.verdict==='leak'?' —— 全局模式存在绕过代理的流量':'')):'服务端双出口对比缺失，未测']);
-  /* 节点出口视角（浏览器出口≠节点出口时分开报告） */
-  const nodeHtml=nodeViewHtml(srv,httpIp);
-  AUDIT.last={rows,rep,nodeHtml};renderAudit();
-  try{await api('POST','audit-report',rep);S.audit=null;tick(true)}catch(e){}
-  AUDIT.running=false;$('#bAudit').disabled=false;setText($('#bAudit'),'运行体检');
-}
-function int_cmp(a,b){return parseInt(a,10)!==parseInt(b,10)}
-function nodeViewHtml(srv,httpIp){
-  const na=srv.nodeAudit;
-  if(!(na&&na.exitIp&&na.exitIp!==httpIp))return '';
-  const nr=[['机房 / 数据中心 IP',na.hosting===true?'warn':na.hosting===false?'ok':'mut',na.hosting===true?'机房/云服务网络':'非机房'],
-    ['代理 / VPN 标记',na.proxyFlag===true?'warn':na.proxyFlag===false?'ok':'mut',na.proxyFlag===true?'情报库标记代理/VPN':'未标记'],
-    ['IP 时区 ↔ 系统时区',na.tzMismatch===true?'warn':na.tzMismatch===false?'ok':'mut','IP：'+esc(na.ipTimezone||'—')+(na.tzMismatch?' —— 错位':' —— 一致')],
-    ['外部情报 proxycheck',(srv.nodeRep||{}).proxy===true?'warn':(srv.nodeRep||{}).proxy===false?'ok':'mut',(srv.nodeRep||{}).proxy?('proxy=yes · '+esc((srv.nodeRep||{}).type||'proxy')+' · risk '+((srv.nodeRep||{}).risk!=null?(srv.nodeRep||{}).risk:'—')):'未标记/未测']];
-  return '<div class="small" style="grid-column:1/-1;margin-top:10px;border-top:1px dashed #D8D2C6;padding-top:8px;"><b>节点出口视角 · '+esc(na.exitIp)+'</b><button class="btn sm" style="margin-left:8px" data-copyip="'+esc(na.exitIp)+'" title="复制后粘贴到 cdnping.org/ip 的查询框">复制 IP 去 cdnping 查</button>（ip-api 按 IP 直查·无需代理；当前页出口为 '+esc(httpIp||'未知')+'，两视角分开报告）<dl class="kv" style="margin:6px 0 0;grid-template-columns:150px 1fr;">'+nr.map(r=>'<dt>'+r[0]+'</dt><dd>'+sevTag(r[1])+' <span class="small">'+r[2]+'</span></dd>').join('')+'</dl></div>';
-}
-function renderAudit(){
-  const box=$('#auditRows');if(!box)return;
-  const srv=S.audit||{},prof=curProf();
-  let rows;
-  if(AUDIT.last)rows=AUDIT.last.rows;
-  else{
-    const hosting=srv.hosting!=null?srv.hosting:prof.hosting;
-    const proxy=srv.proxyFlag!=null?srv.proxyFlag:prof.proxyFlag;
-    const tz=srv.tzMismatch!=null?srv.tzMismatch:prof.tzMismatch;
-    const relay=srv.relayMs!=null?srv.relayMs:prof.relayMs;
-    rows=[
-      ['WebRTC 泄露','mut','点「运行体检」由本页 STUN 实测'],
-      ['机房 / 数据中心 IP',hosting===true?'warn':hosting===false?'ok':'mut',hosting===true?'服务端画像：机房/云服务网络':hosting===false?'服务端画像：非机房':'未判定'],
-      ['代理 / VPN 标记',proxy===true?'warn':proxy===false?'ok':'mut',proxy===true?'服务端画像：情报库标记代理/VPN':proxy===false?'服务端画像：未标记':'未判定'],
-      ['IP 时区 ↔ 系统时区',tz===true?'warn':tz===false?'ok':'mut',tz===true?'服务端画像：异地出口特征':tz===false?'服务端画像：一致':'未判定'],
-      ['中转延迟特征',relay==null?'mut':relay>120?'warn':'ok',relay==null?'点「运行体检」实测浏览器往返':('服务端实测：本机↔出口隧道段约 '+relay+' ms'+(relay>120?' —— 中转较远':''))]];
-  }
-  if(!AUDIT.last){
-    const ds=srv.dnsServer||{};const dl=ds.resolvers;const cc=ds.exitCountry;
-    const dm=(dl&&cc)?dl.some(r=>(r.country||'').toUpperCase()!==cc.toUpperCase()):null;
-    const dcfg=srv.dnsConfig||{};
-    rows.push(['DNS 解析器国家 ↔ IP 国家',dm===true?'warn':dm===false?'ok':(dcfg.fallbackCn?(cc&&cc!=='CN'?'warn':'ok'):'mut'),dl?('解析器：'+esc([...new Set(dl.map(r=>r.country_name||r.country||'?'))].join(', '))+' · 出口国家：'+esc(cc||'—')):(dcfg.fallbackCn?(cc&&cc!=='CN'?'内核 DNS 配置：境外 fallback 经国内 DoH —— 配置级潜在泄漏':'内核 DNS 配置：境外 fallback 经国内 DoH；当前大陆出口属正常，切境外出口时会泄漏'):'点「运行体检」浏览器实测')]);
-    const de=srv.dualExit||{};
-    rows.push(['大陆分流：双出口',de.verdict==null?'mut':de.verdict==='leak'?'warn':'ok',de.cnIp&&de.foreignIp?('大陆出口 '+de.cnIp+' · 境外出口 '+de.foreignIp+(de.verdict==='split-design'?' —— 规则分流设计':de.verdict==='single'?' —— 单一出口':'')):'未测']);
-  }
-  setHTML(box,rows.map(r=>'<dt>'+r[0]+'</dt><dd>'+sevTag(r[1])+' <span class="small">'+r[2]+'</span></dd>').join('')+(AUDIT.last&&AUDIT.last.nodeHtml||nodeViewHtml(srv,srv.exitIp||'')));
-  setText($('#auditWhen'),AUDIT.last?('上次体检 '+ago(AUDIT.last.rep.at)):(srv.auditAt?'服务端画像 '+ago(srv.auditAt):''));
-}
-$('#bAudit').onclick=runAudit;
-document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-copyip]');if(!b)return;
-  const ip=b.dataset.copyip;
-  const done=()=>{setText(b,'已复制 ✓');setTimeout(()=>setText(b,'复制 IP 去 cdnping 查'),1500);};
-  const fallback=()=>{const ta=document.createElement('textarea');ta.value=ip;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done();}catch(err){}ta.remove();};
-  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ip).then(done,fallback);}else{fallback();}
-});
-
-/* ── 桌面：状态栏 / 脚注入口 ── */
-$('#bAbout').onclick=()=>openModal('关于 ladder','<p class="explain">ladder 桌面端 v'+(((S.update||{}).current)||'0.1.0')+' · 自持 mihomo 内核 · TUN 透明分流<br>控制面仅监听 127.0.0.1；窗口由系统 WebView2 承载。</p>',
-  [{label:'检查更新',fn:()=>act('update/check',{},'正在检查更新…',1500)},{label:'关闭',primary:true}]);
-$('#bCdnping').onclick=()=>window.open('https://cdnping.org/ip','_blank');
-setInterval(()=>{
-  const s=S.status;
-  if(s){
-    setText($('#sbKernel'),'内核 '+(s.kernel&&s.kernel.running?'运行中':'停止'));
-    setText($('#sbMode'),(s.kernel||{}).mode==='direct'?('模式 关·预选'+((ARMS[((S.settings||{}).kernel||{}).arm]||ARMS.rule)[0])):('模式 '+(ARMS[((S.settings||{}).kernel||{}).arm]||ARMS.rule)[0]));
-    setText($('#sbExit'),'出口 '+(((s.kernel||{}).mode==='direct')?'本机网络':((s.current&&s.current.exitIp)||'—')));
-  }
-  setText($('#sbClock'),new Date().toLocaleTimeString('zh-CN',{hour12:false}));
-},1000);
-
-/* ── 启动 ── */
-show($('#st-loading'),true);
-if(new URLSearchParams(location.search).get('demo')==='1'){S.demo=true;DEMO=demoFixtures();
-  show($('#demoBadge'),true);show($('#demoCtl'),true)}
-/* 调试用：?tab=conns 直接落到指定页签，?openrules=1 展开第一条规则明细（截图验证用） */
-(function(){
-  const q=new URLSearchParams(location.search),t=q.get('tab');
-  if(!t)return;
-  const go=()=>{
-    try{switchTab(t)}catch(e){return}
-    if(q.get('openrules')==='1'){
-      setTimeout(()=>{const h=document.querySelector('#ruleList .rule-head');if(h)h.click()},700);
-    }
-  };
-  if(S.booted)go();else setTimeout(go,1500);
-})();
-tick(true);
-setInterval(()=>tick(false),5000);
-})();
-</script>
+<script type="module" src="/js/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ladder",
+  "outputfilename": "ladder",
+  "frontend:dir": "../ui",
+  "author": {
+    "name": "ladder contributors"
+  },
+  "info": {
+    "companyName": "ladder",
+    "productName": "ladder",
+    "productVersion": "0.4.0",
+    "copyright": "MIT License",
+    "comments": "Cross-platform desktop proxy orchestrator powered by Go, Wails v2 and mihomo"
+  }
+}

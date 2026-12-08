@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"golang.org/x/sys/windows/registry"
 )
 
 const (
@@ -25,6 +27,7 @@ var (
 	modKernel32 = syscall.NewLazyDLL("kernel32.dll")
 	modUser32   = syscall.NewLazyDLL("user32.dll")
 	modShell32  = syscall.NewLazyDLL("shell32.dll")
+	modWinInet  = syscall.NewLazyDLL("wininet.dll")
 
 	procCreateMutexW            = modKernel32.NewProc("CreateMutexW")
 	procCloseHandle             = modKernel32.NewProc("CloseHandle")
@@ -37,6 +40,7 @@ var (
 	procSetForegroundWindow     = modUser32.NewProc("SetForegroundWindow")
 	procIsUserAnAdmin           = modShell32.NewProc("IsUserAnAdmin")
 	procShellExecuteW           = modShell32.NewProc("ShellExecuteW")
+	procInternetSetOptionW      = modWinInet.NewProc("InternetSetOptionW")
 
 	singletonHandle uintptr
 )
@@ -78,6 +82,7 @@ func FocusExisting(title string) bool {
 	if h == 0 {
 		return false
 	}
+	procShowWindow.Call(h, 5) // SW_SHOW（收托盘隐藏时先显窗）
 	procShowWindow.Call(h, 9) // SW_RESTORE
 	procSetForegroundWindow.Call(h)
 	return true
@@ -258,4 +263,57 @@ func SetAutoStart(enable bool, exePath string) error {
 		return nil
 	}
 	return err
+}
+
+const (
+	winInetSettingsPath  = `Software\Microsoft\Windows\CurrentVersion\Internet Settings`
+	winProxyBypassList   = "localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>"
+	internetOptionRefresh         = 37
+	internetOptionSettingsChanged = 39
+)
+
+// SetSystemProxy 设置或关闭 Windows 用户级系统代理，并立即通知 WinINet 刷新。
+func SetSystemProxy(enable bool, host string, port int) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, winInetSettingsPath, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+
+	if enable {
+		if host == "" {
+			host = "127.0.0.1"
+		}
+		if err := k.SetDWordValue("ProxyEnable", 1); err != nil {
+			return err
+		}
+		if err := k.SetStringValue("ProxyServer", fmt.Sprintf("%s:%d", host, port)); err != nil {
+			return err
+		}
+		if err := k.SetStringValue("ProxyOverride", winProxyBypassList); err != nil {
+			return err
+		}
+	} else {
+		if err := k.SetDWordValue("ProxyEnable", 0); err != nil {
+			return err
+		}
+	}
+	procInternetSetOptionW.Call(0, internetOptionSettingsChanged, 0, 0)
+	procInternetSetOptionW.Call(0, internetOptionRefresh, 0, 0)
+	return nil
+}
+
+// GetSystemProxy 读取当前 Windows 用户级系统代理开关与地址。
+func GetSystemProxy() (bool, string) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, winInetSettingsPath, registry.QUERY_VALUE)
+	if err != nil {
+		return false, ""
+	}
+	defer k.Close()
+	en, _, err := k.GetIntegerValue("ProxyEnable")
+	if err != nil {
+		return false, ""
+	}
+	srv, _, _ := k.GetStringValue("ProxyServer")
+	return en != 0, strings.TrimSpace(srv)
 }

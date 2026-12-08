@@ -1,0 +1,51 @@
+name: Release Build (Windows & macOS)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go/go.sum
+      - name: Run Go tests & build Wails Windows binary
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts\build-go.ps1 -SkipInstaller
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ladder-windows-amd64
+          path: dist/go/ladder-*-windows-amd64.exe
+
+  build-macos:
+    runs-on: macos-14
+    strategy:
+      matrix:
+        arch: [arm64, amd64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: go/go.sum
+      - name: Build Wails macOS app & dmg
+        run: |
+          DOWNLOAD_MIHOMO=1 bash scripts/build-mac.sh ${{ matrix.arch }}
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ladder-darwin-${{ matrix.arch }}
+          path: |
+            dist/go/ladder-*-darwin-${{ matrix.arch }}.tar.gz
+            dist/go/ladder-*-darwin-${{ matrix.arch }}.dmg

@@ -3,6 +3,7 @@ package rules
 
 import (
 	"fmt"
+	"net"
 	"regexp"
 	"sort"
 	"strings"
@@ -10,12 +11,15 @@ import (
 	"ladder/internal/util"
 )
 
-var AllowedTargets = []string{"DIRECT", "PROXY", "REJECT"}
+var AllowedTargets = []string{"DIRECT", "PROXY", "REJECT", "AI", "STREAMING", "DEV"}
 
 var allowedTargetSet = map[string]bool{
-	"DIRECT": true,
-	"PROXY":  true,
-	"REJECT": true,
+	"DIRECT":    true,
+	"PROXY":     true,
+	"REJECT":    true,
+	"AI":        true,
+	"STREAMING": true,
+	"DEV":       true,
 }
 
 var allowedTypeSet = map[string]bool{
@@ -188,4 +192,29 @@ func Render(custom []map[string]any) []string {
 		out = append(out, norm)
 	}
 	return out
+}
+
+// QuickRuleForHost 根据活跃连接的 host（域名或 IP）与目标策略生成规范规则字符串。
+func QuickRuleForHost(host, target string) (string, error) {
+	h := strings.TrimSpace(host)
+	h = strings.Trim(h, "[]")
+	if h == "" || h == "—" {
+		return "", ruleErr("无效的目标主机")
+	}
+	t := strings.ToUpper(strings.TrimSpace(target))
+	if !allowedTargetSet[t] {
+		return "", ruleErr("不支持的策略 %q", target)
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		if ip.To4() != nil {
+			return NormalizeStr(fmt.Sprintf("IP-CIDR,%s/32,%s,no-resolve", ip.To4().String(), t))
+		}
+		return NormalizeStr(fmt.Sprintf("IP-CIDR6,%s/128,%s,no-resolve", ip.String(), t))
+	}
+	// 去除末尾点与端口号
+	h = strings.TrimSuffix(h, ".")
+	if idx := strings.LastIndex(h, ":"); idx > 0 {
+		h = h[:idx]
+	}
+	return NormalizeStr(fmt.Sprintf("DOMAIN-SUFFIX,%s,%s", h, t))
 }

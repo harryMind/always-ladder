@@ -41,7 +41,7 @@ bash /Applications/ladder.app/Contents/Resources/setup-mihomo.sh
 | 单实例锁 | `flock` 文件锁（`data/ladder.lock`），异常崩溃时内核自动释放，不会留下死锁 |
 | TUN 透明代理 | 设备名 `utun198`；普通规则/全局模式无需 root，开启 TUN 时自动通过 macOS 系统弹窗（`osascript`）按需提权，或以 `sudo` 启动 |
 | 开机自启 | 设置页开启「开机自启」后自动写入 `~/Library/LaunchAgents/com.ladder-tool.ladder.plist` 并 `launchctl load` |
-| 端口与分流 | 规则口 `127.0.0.1:7899`、探测口 `127.0.0.1:7898`、兼容口 `127.0.0.1:10090`；内置 `PROCESS-NAME,mihomo,DIRECT` 防环规则 |
+| 端口与分流 | 规则口 `127.0.0.1:7899`、探测口 `127.0.0.1:7898`；内置 `PROCESS-NAME,mihomo,DIRECT` 防环规则 |
 | 数据迁移 | 直接将 Windows 的 `data/settings.json` 与 `data/profiles.json` 复制到 `ladder.app/Contents/Resources/data/` 即可无缝迁移 |
 
 ## 三、开发者构建

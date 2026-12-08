@@ -196,3 +196,69 @@ func SetAutoStart(enable bool, exePath string) error {
 	_ = exec.Command("launchctl", "load", plist).Run()
 	return nil
 }
+
+func macActiveServices() []string {
+	out, err := exec.Command("networksetup", "-listallnetworkservices").Output()
+	if err != nil {
+		return nil
+	}
+	var svcs []string
+	for i, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if i == 0 || line == "" || strings.HasPrefix(line, "*") {
+			continue
+		}
+		svcs = append(svcs, line)
+	}
+	return svcs
+}
+
+// SetSystemProxy 通过 networksetup 设置或关闭 macOS 系统 HTTP/HTTPS 代理。
+func SetSystemProxy(enable bool, host string, port int) error {
+	svcs := macActiveServices()
+	if len(svcs) == 0 {
+		return nil
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	pStr := strconv.Itoa(port)
+	for _, svc := range svcs {
+		if enable {
+			_ = exec.Command("networksetup", "-setwebproxy", svc, host, pStr).Run()
+			_ = exec.Command("networksetup", "-setsecurewebproxy", svc, host, pStr).Run()
+			_ = exec.Command("networksetup", "-setwebproxystate", svc, "on").Run()
+			_ = exec.Command("networksetup", "-setsecurewebproxystate", svc, "on").Run()
+			_ = exec.Command("networksetup", "-setproxybypassdomains", svc, "127.0.0.1", "localhost", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "*.local").Run()
+		} else {
+			_ = exec.Command("networksetup", "-setwebproxystate", svc, "off").Run()
+			_ = exec.Command("networksetup", "-setsecurewebproxystate", svc, "off").Run()
+		}
+	}
+	return nil
+}
+
+// GetSystemProxy 读取 macOS 首个活跃网络服务的系统代理状态。
+func GetSystemProxy() (bool, string) {
+	for _, svc := range macActiveServices() {
+		out, err := exec.Command("networksetup", "-getwebproxy", svc).Output()
+		if err != nil {
+			continue
+		}
+		var enabled bool
+		var server, port string
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.HasPrefix(line, "Enabled:") {
+				enabled = strings.Contains(line, "Yes")
+			} else if strings.HasPrefix(line, "Server:") {
+				server = strings.TrimSpace(strings.TrimPrefix(line, "Server:"))
+			} else if strings.HasPrefix(line, "Port:") {
+				port = strings.TrimSpace(strings.TrimPrefix(line, "Port:"))
+			}
+		}
+		if enabled && server != "" && port != "" {
+			return true, server + ":" + port
+		}
+	}
+	return false, ""
+}

@@ -113,4 +113,6 @@ func KillOtherInstances(exePath string) int {
 	}
 	return n
 }
-func SetAutoStart(_ bool, _ string) error { return fmt.Errorf("当前平台不支持自动设置开机自启") }
+func SetAutoStart(_ bool, _ string) error          { return fmt.Errorf("当前平台不支持自动设置开机自启") }
+func SetSystemProxy(_ bool, _ string, _ int) error { return nil }
+func GetSystemProxy() (bool, string)               { return false, "" }

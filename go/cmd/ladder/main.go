@@ -1,20 +1,28 @@
-// ladder 主入口（跨平台 Windows / macOS / Linux，纯 Go 零外部依赖）。
+// ladder 原生桌面客户端入口（Wails v2 原生 Bind IPC + EventsEmit + Windows WebView2 / macOS WKWebView）。
 package main
 
 import (
 	"context"
 	"flag"
 	"fmt"
-	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
-	"syscall"
+	"sync/atomic"
 	"time"
 
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+
 	"ladder/internal/app"
+	"ladder/internal/bridge"
+	"ladder/internal/hotkey"
 	"ladder/internal/platform"
-	"ladder/internal/server"
+	"ladder/internal/tray"
+	"ladder/internal/util"
 	"ladder/internal/version"
 )
 
@@ -50,11 +58,9 @@ func resolveRoot(flagRoot string) string {
 }
 
 func main() {
-	headless := flag.Bool("headless", false, "后台服务模式（不自动打开浏览器）")
-	noBrowser := flag.Bool("no-browser", false, "同 --headless")
 	force := flag.Bool("force", false, "强制结束已有实例后再启动")
-	relaunchWait := flag.Bool("relaunch-wait", false, "等待旧实例释放锁与端口（用于提权或更新重启）")
-	rootFlag := flag.String("root", "", "指定项目根目录（包含 ui/ bin/ data/）")
+	relaunchWait := flag.Bool("relaunch-wait", false, "等待旧实例释放锁（用于提权或更新重启）")
+	rootFlag := flag.String("root", "", "指定应用资源根目录（包含 ui/ bin/ data/）")
 	showVer := flag.Bool("version", false, "输出版本号并退出")
 	flag.Parse()
 
@@ -66,7 +72,7 @@ func main() {
 	root := resolveRoot(*rootFlag)
 	exe, _ := os.Executable()
 
-	// 单实例锁必须最先拿到，早于任何孤儿内核清理和端口绑定！
+	// 单实例锁必须最先拿到，早于任何孤儿内核清理！
 	if *force {
 		if n := platform.KillOtherInstances(exe); n > 0 {
 			fmt.Fprintf(os.Stderr, "已结束 %d 个旧实例\n", n)
@@ -88,7 +94,7 @@ func main() {
 	}
 	if !got {
 		platform.FocusExisting("ladder 代理控制台")
-		fmt.Fprintln(os.Stderr, "ladder 已在运行。如需强制重启，请加 --force 启动。")
+		fmt.Fprintln(os.Stderr, "ladder 已在运行，已为你将窗口提到前台。如需强制重启，请加 --force 启动。")
 		os.Exit(2)
 	}
 	defer platform.ReleaseSingleInstance()
@@ -110,51 +116,149 @@ func main() {
 	if killed > 0 {
 		extra = fmt.Sprintf("（清理残留内核 %d 个）", killed)
 	}
-	a.Event(fmt.Sprintf("ladder v%s (%s/%s) 启动%s", version.Version, platform.OS(), platform.Arch(), extra))
+	a.Event(fmt.Sprintf("ladder v%s (%s/%s) Wails 桌面端启动%s", version.Version, platform.OS(), platform.Arch(), extra))
 
-	addr := fmt.Sprintf("127.0.0.1:%d", a.WebPort)
-	var ln net.Listener
-	var lastErr error
-	attempts := 1
-	if *relaunchWait {
-		attempts = 30
-	}
-	for i := 0; i < attempts; i++ {
-		ln, lastErr = net.Listen("tcp", addr)
-		if lastErr == nil {
-			break
+	wb := bridge.NewWailsBridge(a)
+	var appCtx context.Context
+	var streamCancel context.CancelFunc
+	var quitting atomic.Bool
+	var tr *tray.Tray
+	var hk *hotkey.Manager
+
+	syncHotkey := func() {
+		if hk == nil {
+			return
 		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	if ln == nil {
-		fmt.Fprintf(os.Stderr, "端口 %d 被占用，ladder 可能已在运行：%v\n", a.WebPort, lastErr)
-		os.Exit(2)
-	}
-
-	srv := server.NewServer(a)
-	go func() {
-		if err := srv.Serve(ln); err != nil && err.Error() != "http: Server closed" {
-			fmt.Fprintf(os.Stderr, "HTTP 服务异常: %v\n", err)
+		ui := a.Settings().UI()
+		en := util.BoolOr(ui, "hotkeyEnabled", false)
+		spec := util.StrOr(ui, "hotkey", "Ctrl+Alt+P")
+		if err := hk.Apply(en, spec); err != nil {
+			a.Event("全局快捷键设置失败：" + err.Error())
 		}
-	}()
-	url := "http://" + addr
-	a.Event("控制面 " + url)
-	fmt.Printf("ladder v%s 控制面已就绪：%s\n", version.Version, url)
-
-	go func() {
-		_ = a.Start()
-	}()
-
-	if !*headless && !*noBrowser && a.Settings().UI()["autoOpen"] != false {
-		_ = platform.OpenBrowser(url)
 	}
 
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	<-sigCh
+	err := wails.Run(&options.App{
+		Title:     "ladder 代理控制台",
+		Width:     1280,
+		Height:    860,
+		MinWidth:  960,
+		MinHeight: 640,
+		AssetServer: &assetserver.Options{
+			Handler: bridge.NewHandler(a),
+		},
+		Bind: []interface{}{
+			wb,
+		},
+		BackgroundColour: &options.RGBA{R: 32, G: 32, B: 32, A: 255},
+		OnStartup: func(ctx context.Context) {
+			appCtx = ctx
+			wb.SetContext(ctx)
+			wb.SetWindowTheme(util.StrOr(a.Settings().UI(), "theme", "system"))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = srv.Shutdown(ctx)
-	a.Shutdown()
+			tr = tray.Start(tray.Callbacks{
+				GetState: func() tray.State {
+					mode := a.Settings().KernelStr("mode", "rule")
+					arm := a.Settings().KernelStr("arm", "rule")
+					on := mode != "direct"
+					tip := "ladder · 直连（代理关闭）"
+					if on {
+						lbl := map[string]string{"rule": "规则分流", "global": "全局代理", "tun": "TUN 透明"}[arm]
+						if lbl == "" {
+							lbl = mode
+						}
+						tip = fmt.Sprintf("ladder · 已开启（%s）", lbl)
+					}
+					return tray.State{ProxyOn: on, Arm: arm, Tooltip: tip}
+				},
+				OnShow: func() {
+					if appCtx != nil {
+						wailsRuntime.WindowShow(appCtx)
+						wailsRuntime.WindowUnminimise(appCtx)
+					}
+					platform.FocusExisting("ladder 代理控制台")
+				},
+				OnToggleProxy: func(on bool) {
+					_, _ = a.SetProxy(on)
+				},
+				OnSetArm: func(arm string) {
+					_, _ = a.SetArm(arm)
+				},
+				OnQuit: func() {
+					quitting.Store(true)
+					if appCtx != nil {
+						wailsRuntime.Quit(appCtx)
+					}
+				},
+			})
+
+			hk = hotkey.New(func() {
+				curOn := a.Settings().KernelStr("mode", "rule") != "direct"
+				_, _ = a.SetProxy(!curOn)
+			})
+			syncHotkey()
+
+			a.SetOnChange(func(reason string) {
+				if tr != nil {
+					tr.Refresh()
+				}
+				if reason == "ui" || reason == "import" {
+					wb.SetWindowTheme(util.StrOr(a.Settings().UI(), "theme", "system"))
+					syncHotkey()
+				}
+				if appCtx != nil {
+					wailsRuntime.EventsEmit(appCtx, "ladder:changed", reason)
+				}
+			})
+
+			// 通过 mihomo WebSocket /traffic 实时推送速率到 Wails 前端
+			sctx, cancel := context.WithCancel(ctx)
+			streamCancel = cancel
+			go a.TrafficSampler().Stream(sctx, a.Kernel(), func(m map[string]any) {
+				if appCtx != nil {
+					wailsRuntime.EventsEmit(appCtx, "ladder:traffic", m)
+				}
+			})
+
+			go func() {
+				_ = a.Start()
+				tr.Refresh()
+			}()
+		},
+		OnBeforeClose: func(ctx context.Context) bool {
+			if !quitting.Load() && a.Settings().UIBool("closeToTray", true) {
+				wailsRuntime.WindowHide(ctx)
+				return true
+			}
+			return false
+		},
+		OnShutdown: func(_ context.Context) {
+			if streamCancel != nil {
+				streamCancel()
+			}
+			if hk != nil {
+				hk.Stop()
+			}
+			if tr != nil {
+				tr.Stop()
+			}
+			a.Shutdown()
+		},
+		Windows: &windows.Options{
+			WebviewIsTransparent: false,
+			WindowIsTranslucent:  false,
+			Theme:                windows.SystemDefault,
+		},
+		Mac: &mac.Options{
+			TitleBar: mac.TitleBarDefault(),
+			About: &mac.AboutInfo{
+				Title:   "ladder 代理控制台",
+				Message: "v" + version.Version + " · 本地代理编排桌面客户端",
+			},
+		},
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "启动桌面窗口失败: %v\n", err)
+		a.Shutdown()
+		os.Exit(1)
+	}
 }

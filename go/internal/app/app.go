@@ -124,6 +124,8 @@ type App struct {
 	lastBrowserAudit map[string]any
 	events           []eventEntry
 	startedAt        int64
+	sysProxyOwned    bool
+	onChange         func(reason string)
 
 	speedMu sync.Mutex
 	speed   map[string]any
@@ -150,7 +152,7 @@ func New(root string) *App {
 		WebPort:        s.KernelInt("webPort", 18080),
 		settings:       s,
 		kernel:         k,
-		plan:           &policy.Plan{Nodes: map[string]policy.PlanNode{}, Regions: map[string][]string{}, Excluded: map[string]string{}, Stats: map[string]*policy.RegionStat{}, Legacy: true},
+		plan:           &policy.Plan{Nodes: map[string]policy.PlanNode{}, Regions: map[string][]string{}, Excluded: map[string]string{}, Stats: map[string]*policy.RegionStat{}},
 		nodesCachePath: filepath.Join(dataDir, "nodes.json"),
 		traffic:        traffic.NewSampler(k),
 		rulestats:      rulestats.New(filepath.Join(dataDir, "rule_stats.json")),
@@ -192,6 +194,65 @@ func (a *App) Plan() *policy.Plan {
 }
 func (a *App) RequestProbe(scope string) { a.probe.Request(scope) }
 
+// ProbeNode 同步测试单个节点（延迟 + 出口纯净度与评分），立即返回最新结果。
+func (a *App) ProbeNode(shell string) (map[string]any, error) {
+	shell = strings.TrimSpace(shell)
+	if shell == "" {
+		return nil, fmt.Errorf("缺少节点 shell")
+	}
+	if !a.kernel.Alive() {
+		return nil, fmt.Errorf("内核未运行")
+	}
+	a.mu.RLock()
+	var target *policy.Node
+	for i := range a.nodes {
+		if a.nodes[i].Shell == shell {
+			cp := a.nodes[i]
+			target = &cp
+			break
+		}
+	}
+	a.mu.RUnlock()
+	if target == nil {
+		return nil, fmt.Errorf("节点不存在：%s", shell)
+	}
+	prof := a.probe.ProbeSingle(*target)
+	a.ScheduleReplan("单节点测试")
+	iso, src := policy.RegionOf(*target, prof)
+	regZh := regions.Names[iso]
+	if regZh == "" {
+		regZh = iso
+	}
+	avg1h, cnt1h, to1h := a.probe.History.AvgWindow(shell, time.Hour, time.Now())
+	var avg1hVal any
+	if avg1h != nil {
+		avg1hVal = *avg1h
+	}
+	return map[string]any{
+		"shell":        shell,
+		"name":         target.Name,
+		"alive":        prof["alive"],
+		"latencyMs":    prof["latencyMs"],
+		"avg1h":        avg1hVal,
+		"count1h":      cnt1h,
+		"timeouts1h":   to1h,
+		"purity":       probe.PurityLabel(prof),
+		"riskScore":    prof["riskScore"],
+		"exitIp":       prof["exitIp"],
+		"country":      prof["country"],
+		"countryCode":  prof["countryCode"],
+		"regionName":   prof["regionName"],
+		"city":         prof["city"],
+		"isp":          prof["isp"],
+		"hosting":      prof["hosting"],
+		"proxyFlag":    prof["proxy"],
+		"region":       iso,
+		"regionZh":     regZh,
+		"regionSource": src,
+		"checkedAt":    prof["checkedAt"],
+	}, nil
+}
+
 func (a *App) Event(msg string) {
 	log.Printf("INFO ladder.app: EVENT %s", msg)
 	a.ring.record("INFO", "event", msg)
@@ -214,13 +275,17 @@ func (a *App) bootstrapPlan() *policy.Plan {
 	a.mu.RLock()
 	nodes := append([]policy.Node(nil), a.nodes...)
 	a.mu.RUnlock()
-	p := policy.BuildPlan(nodes, a.probe.SnapshotProfiles(), a.settings.Policy(), "", "")
-	p.Legacy = true
-	return p
+	profs := a.enrichProfilesWithAvg1h(a.probe.SnapshotProfiles())
+	return policy.BuildPlan(nodes, profs, a.settings.Policy(), "", "")
 }
 
 // ---------- 启停 ----------
 func (a *App) StartKernelAndPlan(reason string) error {
+	if notes := a.kernel.CheckAndHealPorts(); len(notes) > 0 {
+		for _, n := range notes {
+			a.Event(n)
+		}
+	}
 	a.kernel.Render(a.bootstrapPlan())
 	if err := a.kernel.Start(); err != nil {
 		return err
@@ -229,7 +294,10 @@ func (a *App) StartKernelAndPlan(reason string) error {
 	if reason == "" {
 		reason = "启动"
 	}
-	return a.Replan(reason)
+	err := a.Replan(reason)
+	a.syncSystemProxy()
+	a.notifyChange("start")
+	return err
 }
 
 func (a *App) Start() error {
@@ -254,9 +322,85 @@ func (a *App) Shutdown() {
 		a.capture.Stop()
 		a.probe.Save()
 		a.rulestats.Save()
+		a.releaseSystemProxy()
 		a.kernel.Stop("应用退出")
 		a.ring.close()
 	})
+}
+
+// syncSystemProxy 根据当前内核运行状态、代理模式、TUN 与 sysProxy 开关自动接管或释放系统代理。
+// 仅在「内核存活 + 非直连 + 非 TUN + 开启 sysProxy」时接管；其余状态自动恢复关闭，避免留死代理。
+func (a *App) syncSystemProxy() {
+	port := a.settings.KernelInt("mixedPort", 7899)
+	mode := a.settings.KernelStr("mode", "rule")
+	tun := a.settings.KernelBool("tun", false)
+	want := a.kernel.Alive() && mode != "direct" && !tun && a.settings.KernelBool("sysProxy", true)
+
+	a.mu.Lock()
+	owned := a.sysProxyOwned
+	a.mu.Unlock()
+
+	if want {
+		if err := platform.SetSystemProxy(true, "127.0.0.1", port); err != nil {
+			log.Printf("WARNING ladder.app: 设置系统代理失败: %v", err)
+			return
+		}
+		if !owned {
+			a.mu.Lock()
+			a.sysProxyOwned = true
+			a.mu.Unlock()
+			a.Event(fmt.Sprintf("系统代理已自动接管：127.0.0.1:%d", port))
+		}
+		return
+	}
+	a.releaseSystemProxy()
+}
+
+func (a *App) releaseSystemProxy() {
+	a.mu.Lock()
+	owned := a.sysProxyOwned
+	a.sysProxyOwned = false
+	a.mu.Unlock()
+
+	port := a.settings.KernelInt("mixedPort", 7899)
+	ours := fmt.Sprintf("127.0.0.1:%d", port)
+	if !owned {
+		if en, srv := platform.GetSystemProxy(); !en || srv != ours {
+			return
+		}
+	}
+	if err := platform.SetSystemProxy(false, "127.0.0.1", port); err != nil {
+		log.Printf("WARNING ladder.app: 关闭系统代理失败: %v", err)
+		return
+	}
+	a.Event("系统代理已自动关闭")
+}
+
+func (a *App) SetSysProxy(enable bool) {
+	a.settings.Update(map[string]any{"kernel": map[string]any{"sysProxy": enable}})
+	a.syncSystemProxy()
+	if enable {
+		a.Event("已启用系统代理自动接管（规则/全局模式下生效）")
+	} else {
+		a.Event("已关闭系统代理自动接管")
+	}
+}
+
+func (a *App) SetAllowLan(enable bool) {
+	a.settings.Update(map[string]any{"kernel": map[string]any{"allowLan": enable}})
+	if a.kernel.Alive() {
+		_ = a.Replan("局域网共享切换")
+	}
+	if enable {
+		ips := platform.LocalLANIPs()
+		if len(ips) > 0 {
+			a.Event(fmt.Sprintf("已开启局域网共享：%s:%d", ips[0], a.settings.KernelInt("mixedPort", 7899)))
+		} else {
+			a.Event(fmt.Sprintf("已开启局域网共享（端口 %d）", a.settings.KernelInt("mixedPort", 7899)))
+		}
+	} else {
+		a.Event("已关闭局域网共享（仅本机 127.0.0.1 可用）")
+	}
 }
 
 func (a *App) exitForUpdate() {
@@ -301,15 +445,14 @@ func (a *App) Replan(reason string) error {
 	a.mu.Unlock()
 	_ = util.WriteJSON(a.nodesCachePath, nodes, " ")
 
-	profs := a.probe.SnapshotProfiles()
+	profs := a.enrichProfilesWithAvg1h(a.probe.SnapshotProfiles())
 	plan := policy.BuildPlan(nodes, profs, a.settings.Policy(), "", "")
-	plan.Legacy = true
 	a.mu.Lock()
 	a.plan = plan
 	a.mu.Unlock()
 
 	if a.kernel.Alive() {
-		if _, err := a.kernel.Reload(plan); err != nil {
+		if err := a.kernel.Reload(plan); err != nil {
 			log.Printf("ERROR ladder.app: 重载失败，改为重启内核: %v", err)
 			a.kernel.Render(plan)
 			if rerr := a.kernel.Restart("重载失败"); rerr == nil {
@@ -338,6 +481,7 @@ func (a *App) Replan(reason string) error {
 	}
 	a.mu.Unlock()
 	log.Printf("INFO ladder.app: replan[%s]: 节点 %d，地区顺序 %v，生效 %s", reason, len(nodes), plan.Order, plan.Selected)
+	a.notifyChange("replan")
 	return nil
 }
 
@@ -364,6 +508,7 @@ func (a *App) SetMode(mode string) (map[string]any, error) {
 	}
 	labels := map[string]string{"rule": "规则分流（开启）", "global": "全局代理", "direct": "直连（关闭代理）"}
 	a.Event("代理模式切换为 " + labels[mode])
+	a.syncSystemProxy()
 	if mode != "direct" {
 		a.probe.Request("auto")
 	}
@@ -415,6 +560,7 @@ func (a *App) SetProxy(on bool) (map[string]any, error) {
 		a.kernel.Stop("TUN 切换")
 		_ = a.StartKernelAndPlan("TUN 切换")
 	}
+	a.notifyChange("proxy")
 	return r, err
 }
 
@@ -469,8 +615,8 @@ func (a *App) SetRegion(region string) {
 			a.Event(fmt.Sprintf("地区 %s 当前没有合格节点", region))
 		}
 	}
-	a.SetPolicy(map[string]any{"region": region})
-	a.Event("地区设置为 " + region)
+	a.SetPolicy(map[string]any{"region": region, "selectMode": "auto"})
+	a.Event("已切换为地区选择：" + region)
 	if region != "AUTO" {
 		a.probe.Request("region")
 	}
@@ -528,6 +674,7 @@ func (a *App) SetUI(patch map[string]any) map[string]any {
 			a.Event("开机自启" + txt)
 		}
 	}
+	a.notifyChange("ui")
 	return a.settings.UI()
 }
 
@@ -539,8 +686,9 @@ func (a *App) KernelAction(action string) {
 		_ = a.StartKernelAndPlan("手动重启")
 		a.Event("内核已手动重启")
 	case "stop":
+		a.releaseSystemProxy()
 		a.kernel.Stop("手动停止")
-		a.Event("内核已手动停止（TUN 随之关闭）")
+		a.Event("内核已手动停止（TUN 与系统代理随之关闭）")
 	case "start":
 		a.guard.Unlock()
 		_ = a.StartKernelAndPlan("手动启动")
@@ -551,21 +699,11 @@ func (a *App) KernelAction(action string) {
 // ---------- 订阅 ----------
 func (a *App) fetchPorts() []int {
 	var ports []int
-	if a.kernel.Alive() {
+	a.mu.RLock()
+	hasNodes := len(a.nodes) > 0
+	a.mu.RUnlock()
+	if a.kernel.Alive() && hasNodes && a.settings.KernelStr("mode", "rule") != "direct" {
 		ports = append(ports, a.settings.KernelInt("mixedPort", 7899))
-	}
-	lp := a.settings.KernelInt("legacyPort", 0)
-	if lp > 0 && !kernel.PortFree(lp) {
-		dup := false
-		for _, p := range ports {
-			if p == lp {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			ports = append(ports, lp)
-		}
 	}
 	ports = append(ports, 0) // 直连兜底
 	return ports
@@ -588,6 +726,9 @@ func randID8() string {
 }
 
 func (a *App) AddSubscription(name, typ, value string) (map[string]any, error) {
+	if typ == "uri" {
+		return a.AddURISubscription(name, value)
+	}
 	if typ != "file" {
 		typ = "url"
 	}
@@ -630,7 +771,18 @@ func (a *App) AddSubscription(name, typ, value string) (map[string]any, error) {
 			return nil, fmt.Errorf("机场服务端拒绝（经 %s）：%s", util.Str(pre, "via"), util.Str(pre, "message"))
 		}
 		a.Event(fmt.Sprintf("订阅预检通过「%s」经 %s：%s", name, util.Str(pre, "via"), util.Str(pre, "message")))
-		sub["info"] = subinfo.FetchInfo(value, a.fetchPorts(), 20*time.Second)
+		if conv := util.Str(pre, "convertedYaml"); conv != "" {
+			if p, err := a.saveConvertedSubscriptionYAML(sid, conv); err == nil {
+				sub["type"] = "file"
+				sub["source"] = "url-base64"
+				sub["path"] = p
+			}
+		}
+		if info := util.Map(pre, "info"); info != nil {
+			sub["info"] = info
+		} else {
+			sub["info"] = nil
+		}
 	}
 
 	subs := util.List(a.settings.Data, "subscriptions")
@@ -648,7 +800,7 @@ func (a *App) AddSubscription(name, typ, value string) (map[string]any, error) {
 	} else {
 		bp := a.bootstrapPlan()
 		a.kernel.Render(bp)
-		_, _ = a.kernel.Reload(bp)
+		_ = a.kernel.Reload(bp)
 	}
 	a.kernel.WaitProviders(30 * time.Second)
 	_ = a.Replan("新增订阅")
@@ -699,7 +851,7 @@ func (a *App) RefreshSubscriptions(sid, reason string) map[string]any {
 	}
 	_ = a.settings.Save()
 	if a.kernel.Alive() {
-		if _, err := a.kernel.Reload(a.Plan()); err != nil {
+		if err := a.kernel.Reload(a.Plan()); err != nil {
 			a.Event(fmt.Sprintf("%s后重载失败：%v", reason, err))
 			return map[string]any{"ok": false, "refreshed": refreshed, "failed": failed, "message": err.Error()}
 		}
@@ -946,8 +1098,10 @@ func (a *App) speedWorker() {
 
 func (a *App) RulesView() map[string]any {
 	return map[string]any{
-		"custom":  a.settings.CustomRules(),
-		"targets": rules.AllowedTargets,
+		"custom":    a.settings.CustomRules(),
+		"presets":   a.settings.RulePresets(),
+		"providers": a.settings.RuleProviders(),
+		"targets":   rules.AllowedTargets,
 		"types": []string{
 			"DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "DOMAIN-REGEX",
 			"IP-CIDR", "IP-CIDR6", "GEOIP", "GEOSITE",
@@ -1140,20 +1294,26 @@ func (a *App) Status() map[string]any {
 		regZh = n
 	}
 
+	spEn, spSrv := platform.GetSystemProxy()
 	return map[string]any{
 		"kernel": map[string]any{
-			"running":     alive,
-			"pid":         pid,
-			"version":     k.Version,
-			"uptime":      uptime,
-			"lastError":   k.LastError,
-			"legacyBound": k.LegacyBound,
-			"tun":         tun["tun"],
-			"mode":        tun["mode"],
-			"mixedPort":   a.settings.KernelInt("mixedPort", 7899),
-			"legacyPort":  a.settings.KernelInt("legacyPort", 10090),
-			"os":          platform.OS(),
-			"arch":        platform.Arch(),
+			"running":        alive,
+			"pid":            pid,
+			"version":        k.Version,
+			"uptime":         uptime,
+			"lastError":      k.LastError,
+			"tun":            tun["tun"],
+			"mode":           tun["mode"],
+			"mixedPort":      a.settings.KernelInt("mixedPort", 7899),
+			"probePort":      a.settings.KernelInt("probePort", 7898),
+			"controller":     a.settings.KernelStr("controller", "127.0.0.1:9791"),
+			"sysProxy":       a.settings.KernelBool("sysProxy", true),
+			"sysProxyActive": spEn,
+			"sysProxyServer": spSrv,
+			"allowLan":       a.settings.KernelBool("allowLan", false),
+			"lanIps":         platform.LocalLANIPs(),
+			"os":             platform.OS(),
+			"arch":           platform.Arch(),
 		},
 		"policy": a.settings.Policy(),
 		"plan": map[string]any{
@@ -1180,7 +1340,6 @@ func (a *App) Status() map[string]any {
 			"lastError": pSt["lastError"],
 			"profiles":  len(a.probe.SnapshotProfiles()),
 		},
-		"agy":           map[string]any{"running": false},
 		"subscriptions": subs,
 		"events":        evtsCopy,
 	}
@@ -1193,12 +1352,20 @@ func (a *App) NodesView() []map[string]any {
 	a.mu.RUnlock()
 	profs := a.probe.SnapshotProfiles()
 	pol := a.settings.Policy()
+	favSet := map[string]bool{}
+	for _, f := range a.settings.Favorites() {
+		favSet[f] = true
+	}
 
 	out := make([]map[string]any, 0, len(nodes))
 	for _, n := range nodes {
 		prof := profs[n.Shell]
 		iso, src := policy.RegionOf(n, prof)
 		ok, reason := policy.HardFilter(prof, pol)
+		if ex, hasEx := plan.Excluded[n.Shell]; hasEx {
+			ok = false
+			reason = ex
+		}
 		inGroup := false
 		for _, m := range plan.Regions[iso] {
 			if m == n.Shell {
@@ -1226,11 +1393,21 @@ func (a *App) NodesView() []map[string]any {
 		if ipTz != "" {
 			ipTzVal = ipTz
 		}
+		histSum := a.probe.History.Summary(n.Shell)
+		var avg1hVal any
+		var cnt1h, to1h int
+		if histSum != nil {
+			avg1hVal = histSum["avg1h"]
+			cnt1h = util.IntOr(histSum, "count1h", 0)
+			to1h = util.IntOr(histSum, "timeouts1h", 0)
+		}
 		out = append(out, map[string]any{
 			"shell": n.Shell, "name": n.Name, "sub": n.Sub, "type": n.Type,
+			"favorite": favSet[n.Shell], "pseudo": isPseudoNodeName(n.Name),
 			"region": iso, "regionZh": regZh, "regionSource": src, "mult": mult,
 			"eligible": ok, "excludeReason": exReason, "inRegionGroup": inGroup,
 			"alive": prof["alive"], "latencyMs": prof["latencyMs"],
+			"avg1h": avg1hVal, "count1h": cnt1h, "timeouts1h": to1h,
 			"exitIp": prof["exitIp"], "country": prof["countryCode"], "isp": prof["isp"],
 			"hosting": prof["hosting"], "proxyFlag": prof["proxy"], "riskScore": prof["riskScore"],
 			"purity": probe.PurityLabel(prof), "google": prof["google"], "codex": prof["codex"],
@@ -1242,7 +1419,7 @@ func (a *App) NodesView() []map[string]any {
 			"repRisk": prof["repRisk"], "repProvider": prof["repProvider"],
 			"webrtcLeak": prof["webrtcLeak"], "browserRtt": prof["browserRtt"],
 			"speedMbps": prof["speedMbps"], "speedAt": prof["speedAt"], "speedError": prof["speedError"],
-			"history": a.probe.History.Summary(n.Shell),
+			"history": histSum,
 		})
 	}
 	const inf = 1_000_000_000
@@ -1343,7 +1520,11 @@ func (a *App) AuditView() map[string]any {
 	curRegion := util.Str(ps[kernel.ProxyGroup], "now")
 	curShell := ""
 	if curRegion != "" {
-		curShell = util.Str(ps[curRegion], "now")
+		if strings.HasPrefix(curRegion, kernel.ShellPrefix) {
+			curShell = curRegion
+		} else {
+			curShell = util.Str(ps[curRegion], "now")
+		}
 	}
 	prof := a.probe.GetProfile(curShell)
 	if prof == nil {
@@ -1355,8 +1536,10 @@ func (a *App) AuditView() map[string]any {
 	}
 	out := map[string]any{
 		"via": via, "mode": mode,
-		"node": prof["name"], "isp": prof["isp"], "as": prof["as"],
-		"hosting": prof["hosting"], "proxyFlag": prof["proxy"],
+		"node": prof["name"], "isp": prof["isp"], "org": prof["org"], "as": prof["as"],
+		"country": prof["country"], "countryCode": prof["countryCode"],
+		"regionName": prof["regionName"], "city": prof["city"],
+		"hosting": prof["hosting"], "proxyFlag": prof["proxy"], "mobile": prof["mobile"],
 		"purity": probe.PurityLabel(prof), "riskScore": prof["riskScore"],
 	}
 	for kk, vv := range aud {
@@ -1375,9 +1558,11 @@ func (a *App) AuditView() map[string]any {
 				tzMismatch = off != dev
 			}
 			out["nodeAudit"] = map[string]any{
-				"exitIp": nip, "hosting": g["hosting"], "proxyFlag": g["proxy"],
+				"exitIp": nip, "hosting": g["hosting"], "proxyFlag": g["proxy"], "mobile": g["mobile"],
 				"ipTimezone": g["timezone"], "ipOffset": g["offset"],
-				"countryCode": g["countryCode"], "as": g["as"], "isp": g["isp"],
+				"country": g["country"], "countryCode": g["countryCode"],
+				"regionName": g["regionName"], "city": g["city"],
+				"as": g["as"], "isp": g["isp"], "org": g["org"],
 				"tzMismatch": tzMismatch,
 			}
 		}
@@ -1431,7 +1616,7 @@ func (a *App) AuditView() map[string]any {
 	if mode == "direct" && cnIP != "" {
 		if g := a.probe.GeoOfIP(cnIP); g != nil {
 			out["exitIp"] = cnIP
-			for _, key := range []string{"country", "city", "isp", "org", "as", "hosting", "mobile"} {
+			for _, key := range []string{"country", "countryCode", "regionName", "city", "isp", "org", "as", "hosting", "mobile"} {
 				if g[key] != nil {
 					out[key] = g[key]
 				}
@@ -1444,7 +1629,6 @@ func (a *App) AuditView() map[string]any {
 				out["tzMismatch"] = off != probe.DeviceUTCOffset()
 			}
 			out["extRep"] = a.probe.Reputation(cnIP)
-			out["riskScore"] = probe.RiskScore(out, nil, util.Map(out, "extRep"))
 		}
 	}
 	if out["relayMs"] == nil && curShell != "" && alive {
@@ -1472,6 +1656,18 @@ func (a *App) AuditView() map[string]any {
 			}
 		}
 	}
+	// 统一计算当前视角的综合评分与扣分明细
+	geoForScore := map[string]any{"hosting": out["hosting"], "proxy": out["proxyFlag"]}
+	audForScore := map[string]any{}
+	if out["tzMismatch"] != nil {
+		audForScore["tzMismatch"] = out["tzMismatch"]
+	}
+	if out["relayMs"] != nil {
+		audForScore["relayMs"] = out["relayMs"]
+	}
+	sc, bd := probe.ScoreBreakdown(geoForScore, audForScore, util.Map(out, "extRep"))
+	out["riskScore"] = sc
+	out["scoreBreakdown"] = bd
 	return out
 }
 
@@ -1491,7 +1687,12 @@ func (a *App) BrowserAuditReport(body map[string]any) map[string]any {
 	if a.kernel.Alive() {
 		ps := a.kernel.ProxyState()
 		curRegion := util.Str(ps[kernel.ProxyGroup], "now")
-		curShell := util.Str(ps[curRegion], "now")
+		curShell := ""
+		if strings.HasPrefix(curRegion, kernel.ShellPrefix) {
+			curShell = curRegion
+		} else {
+			curShell = util.Str(ps[curRegion], "now")
+		}
 		if curShell != "" {
 			prof := a.probe.GetProfile(curShell)
 			same := util.Str(rep, "exitIp") != "" && util.Str(rep, "exitIp") == util.Str(prof, "exitIp")

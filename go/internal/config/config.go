@@ -15,7 +15,7 @@ import (
 	"ladder/internal/util"
 )
 
-// defaults 用 JSON 常量表达，和 settings.py 的 DEFAULTS 一一对应。
+// defaults 用 JSON 常量表达。
 const defaults = `{
   "kernel": {
     "secret": null,
@@ -23,34 +23,57 @@ const defaults = `{
     "probePort": 7898,
     "controller": "127.0.0.1:9791",
     "webPort": 18080,
-    "legacyPort": 10090,
+    "sysProxy": true,
+    "allowLan": false,
     "tun": false,
     "tunStack": "mixed",
     "mode": "rule",
     "arm": "rule",
-    "logLevel": "info"
+    "logLevel": "info",
+    "dns": {
+      "enhancedMode": "fake-ip",
+      "leakProtect": true,
+      "cnNameserver": ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"],
+      "proxyNameserver": ["https://dns.cloudflare.com/dns-query", "https://dns.google/dns-query"]
+    }
   },
   "policy": {
     "strategy": "stable",
     "region": "auto",
-    "requireGoogle": true,
-    "requireCodex": true,
-    "requireClaude": false,
-    "allowHosting": false,
-    "extHard": false,
-    "allowProxyFlag": true,
     "probeIntervalSec": 300,
     "guardIntervalSec": 30,
     "healthCheckIntervalSec": 60,
     "geoCheckMinutes": 10,
     "autoFailover": true,
     "selectMode": "auto",
-    "manualNode": ""
+    "manualNode": "",
+    "smartSort": true,
+    "purityWeight": 30,
+    "filterPseudoNodes": true,
+    "excludeRegex": "",
+    "maxMultiplier": 0,
+    "favorites": []
+  },
+  "scenarios": {
+    "ai":        { "enabled": false, "mode": "region", "region": "US", "node": "" },
+    "streaming": { "enabled": false, "mode": "region", "region": "SG", "node": "" },
+    "dev":       { "enabled": false, "mode": "region", "region": "JP", "node": "" }
   },
   "subscriptions": [],
   "subAuto": { "enabled": false, "intervalSec": 43200, "lastAt": 0, "lastError": "" },
-  "rules": { "custom": [] },
-  "ui": { "autoOpen": true, "closeToTray": true, "autoStart": false },
+  "rules": {
+    "custom": [],
+    "presets": { "adBlock": false, "cnDirect": true, "lanDirect": true, "aiProxy": true },
+    "providers": []
+  },
+  "ui": {
+    "autoOpen": true,
+    "closeToTray": true,
+    "autoStart": false,
+    "theme": "system",
+    "hotkey": "Ctrl+Alt+P",
+    "hotkeyEnabled": false
+  },
   "update": {
     "owner": "harryMind",
     "repo": "always-ladder",
@@ -69,9 +92,38 @@ type Settings struct {
 
 func (s *Settings) Kernel() map[string]any    { return util.Map(s.Data, "kernel") }
 func (s *Settings) Policy() map[string]any    { return util.Map(s.Data, "policy") }
+func (s *Settings) Scenarios() map[string]any { return util.Map(s.Data, "scenarios") }
 func (s *Settings) UI() map[string]any        { return util.Map(s.Data, "ui") }
 func (s *Settings) UpdateCfg() map[string]any { return util.Map(s.Data, "update") }
 func (s *Settings) SubAuto() map[string]any   { return util.Map(s.Data, "subAuto") }
+func (s *Settings) RulesCfg() map[string]any  { return util.Map(s.Data, "rules") }
+
+// DNS 返回内核 DNS 配置段。
+func (s *Settings) DNS() map[string]any {
+	return util.Map(s.Kernel(), "dns")
+}
+
+// RulePresets 返回内置规则集开关。
+func (s *Settings) RulePresets() map[string]any {
+	return util.Map(s.RulesCfg(), "presets")
+}
+
+// RuleProviders 返回自定义 rule-providers 列表。
+func (s *Settings) RuleProviders() []map[string]any {
+	return util.Maps(s.RulesCfg(), "providers")
+}
+
+// Favorites 返回收藏节点的 shell 集合。
+func (s *Settings) Favorites() []string {
+	raw := util.List(s.Policy(), "favorites")
+	out := make([]string, 0, len(raw))
+	for _, it := range raw {
+		if str, ok := it.(string); ok && str != "" {
+			out = append(out, str)
+		}
+	}
+	return out
+}
 
 // Subs 返回订阅列表（元素为 map）。
 func (s *Settings) Subs() []map[string]any { return util.Maps(s.Data, "subscriptions") }
@@ -161,6 +213,10 @@ func (s *Settings) KernelStr(key, def string) string {
 
 func (s *Settings) KernelBool(key string, def bool) bool {
 	return util.BoolOr(s.Kernel(), key, def)
+}
+
+func (s *Settings) UIBool(key string, def bool) bool {
+	return util.BoolOr(s.UI(), key, def)
 }
 
 // Dir 返回设置文件所在目录。

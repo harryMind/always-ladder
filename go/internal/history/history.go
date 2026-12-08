@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	MaxPoints = 288
-	SaveEvery = 12
-	Version   = 1
+	MaxPoints        = 288
+	SaveEvery        = 12
+	Version          = 1
+	TimeoutPenaltyMS = 10000
 )
 
 type nodeSeries struct {
@@ -148,7 +149,44 @@ func (h *LatencyHistory) Get(shell string) map[string]any {
 	}
 }
 
-// Summary 给列表用的精简版（最近 48 点）。
+// AvgWindow 计算最近 window 内的平均延迟（超时按 TimeoutPenaltyMS=10000ms 计入以拉大均值）。
+func (h *LatencyHistory) AvgWindow(shell string, window time.Duration, now time.Time) (*int, int, int) {
+	if window <= 0 {
+		window = time.Hour
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	cutoff := now.Unix() - int64(window.Seconds())
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	ent, ok := h.nodes[shell]
+	if !ok || len(ent.T) == 0 {
+		return nil, 0, 0
+	}
+	var sum int64
+	count, timeouts := 0, 0
+	for i := range ent.T {
+		if ent.T[i] < cutoff {
+			continue
+		}
+		count++
+		if i < len(ent.MS) && ent.MS[i] != nil {
+			sum += int64(*ent.MS[i])
+		} else {
+			sum += TimeoutPenaltyMS
+			timeouts++
+		}
+	}
+	if count == 0 {
+		return nil, 0, 0
+	}
+	avg := int((sum + int64(count)/2) / int64(count))
+	return &avg, count, timeouts
+}
+
+// Summary 给列表用的精简版（最近 48 点 + 近 1h 均值）。
 func (h *LatencyHistory) Summary(shell string) map[string]any {
 	g := h.Get(shell)
 	if g == nil {
@@ -161,15 +199,23 @@ func (h *LatencyHistory) Summary(shell string) map[string]any {
 		t = t[len(t)-tail:]
 		ms = ms[len(ms)-tail:]
 	}
+	avg1h, cnt1h, to1h := h.AvgWindow(shell, time.Hour, time.Now())
+	var avg1hVal any
+	if avg1h != nil {
+		avg1hVal = *avg1h
+	}
 	return map[string]any{
-		"ok":     g["ok"],
-		"avg":    g["avg"],
-		"min":    g["min"],
-		"max":    g["max"],
-		"last":   g["last"],
-		"points": g["points"],
-		"t":      t,
-		"ms":     ms,
+		"ok":         g["ok"],
+		"avg":        g["avg"],
+		"min":        g["min"],
+		"max":        g["max"],
+		"last":       g["last"],
+		"points":     g["points"],
+		"t":          t,
+		"ms":         ms,
+		"avg1h":      avg1hVal,
+		"count1h":    cnt1h,
+		"timeouts1h": to1h,
 	}
 }
 

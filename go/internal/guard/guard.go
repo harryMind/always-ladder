@@ -1,4 +1,4 @@
-// Package guard 守护：内核存活、透明连通性、熔断、自动换地区、legacy 端口接管。
+// Package guard 守护：内核存活、透明连通性、熔断、自动换地区。
 package guard
 
 import (
@@ -234,7 +234,6 @@ func (g *Guard) Check() {
 		g.mu.Lock()
 		g.consecutiveForeignFail = 0
 		g.mu.Unlock()
-		g.legacyCheck()
 		g.setLast(map[string]any{"at": now, "ok": true, "msg": "代理已关闭（直连模式），国内直连正常", "foreign": nil, "cn": true, "node": nil, "region": nil})
 		return
 	}
@@ -328,9 +327,6 @@ func (g *Guard) Check() {
 		}
 	}
 
-	// 7. legacy 端口接管
-	g.legacyCheck()
-
 	g.setLast(map[string]any{
 		"at":        now,
 		"ok":        foreignOK,
@@ -341,14 +337,6 @@ func (g *Guard) Check() {
 		"node":      curNode,
 		"region":    curRegion,
 	})
-}
-
-func (g *Guard) legacyCheck() {
-	lp := g.host.Settings().KernelInt("legacyPort", 0)
-	if lp > 0 && kernel.PortFree(lp) && !g.host.Kernel().LegacyBound {
-		g.host.Event(fmt.Sprintf("端口 %d 已空出，接管为兼容入口", lp))
-		_ = g.host.Replan("legacy 接管")
-	}
 }
 
 func (g *Guard) trip(why string) {

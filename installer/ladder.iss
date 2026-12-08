@@ -1,7 +1,7 @@
 ; ladder 桌面端安装包（per-user 安装，无需管理员；运行 exe 因 TUN 需要会提权）
 #define MyAppName "ladder"
-#define MyAppVersion "0.3.0"
-#define MyAppExeName "ladder-desktop.exe"
+#define MyAppVersion "0.4.0"
+#define MyAppExeName "ladder.exe"
 
 [Setup]
 AppId={{6B2F9A41-7C3E-4D85-9E17-2F5A8C9D0E11}
@@ -24,7 +24,7 @@ CloseApplications=yes
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
-Source: "..\dist\ladder-desktop\*"; DestDir: "{app}"; Excludes: "data\*"; Flags: recursesubdirs ignoreversion
+Source: "..\dist\ladder-windows\*"; DestDir: "{app}"; Excludes: "data\*"; Flags: recursesubdirs ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

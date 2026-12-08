@@ -5,14 +5,14 @@
 ## 一、分层与数据流
 
 ```
-L6 控制面   ui/index.html ──JSON──▶ server.py（127.0.0.1:18080）
+L6 控制面   ui/index.html ──JSON──▶ go/internal/server（127.0.0.1:18080）
                                         │ 用户操作：选地区 / 切策略 / 改过滤 / 加订阅 / 探测 / 重启
-L4 策略     policy.build_plan(nodes, profiles, policy)  ──▶  plan{nodes, regions, order, selected, excluded}
+L4 策略     policy.BuildPlan(nodes, profiles, policy)  ──▶  plan{nodes, regions, order, selected, excluded}
                    ▲                              │
-L3 探测     probe.py ──profiles.json──▶ app.replan() ─┤ kernel.reload(plan)  PUT /configs?force=true {payload}
-                   ▲                              │ kernel.apply_selection(PROXY → REGION-XX)
-L5 守护     guard.py（30s）──────────────────────┘ 存活 / 透明探针 / 熔断 / 自动换地区 / legacy 接管
-L2 内核     kernel.py ──▶ bin/mihomo.exe（Job Object）──▶ TUN "Ladder" + mixed 7899 + probe 7898 + legacy 10090
+L3 探测     probe ──profiles.json──▶ app.Replan() ┤ kernel.Reload(plan)  PUT /configs?force=true {payload}
+                   ▲                              │ kernel.ApplySelection(PROXY → REGION-XX)
+L5 守护     guard（30s）──────────────────────────┘ 存活 / 透明探针 / 熔断 / 自动换地区
+L2 内核     kernel ──▶ bin/mihomo（随父退出）───────▶ TUN + mixed 7899 + probe 7898
 L1 接入     mihomo proxy-providers（sub_<id>：http 订阅 / file 本地）──▶ /providers/proxies 发现节点
 ```
 
@@ -45,8 +45,8 @@ dns: {enhanced-mode: fake-ip, nameserver-policy: {geosite:cn: [223.5.5.5, 119.29
 
 ```yaml
 rules:
-  - PROCESS-NAME,mihomo-windows-386.exe,DIRECT   # 防环：猫猫云内核出站不进 TUN
-  - PROCESS-NAME,mihomo.exe,DIRECT
+  - PROCESS-NAME,mihomo.exe,DIRECT               # 防环：mihomo 自身出站不进 TUN
+  - PROCESS-NAME,mihomo,DIRECT
   - DOMAIN-SUFFIX,{googleapis,anthropic,openai}.com / claude.ai → PROXY
   - GEOSITE,private,DIRECT ; GEOSITE,cn,DIRECT ; GEOIP,private,DIRECT,no-resolve ; GEOIP,CN,DIRECT
   - MATCH,PROXY
@@ -58,7 +58,6 @@ rules:
 |---|---|---|
 | mixed | 7899 | 规则口（无 TUN 时的分流口、调试） |
 | probe-in | 7898 | `proxy: PROBE` —— 探测专用，切换 PROBE 即可让任意节点承载探测流量，不走规则 |
-| legacy-in | 10090 | 空闲时才绑定：接管猫猫云的端口，让已启动的 agy 进程不断线 |
 
 ## 三、探测（probe.py）
 
@@ -99,7 +98,6 @@ build_plan:  regions[iso] = 排序后的壳组；order = 健康数降序 → 中
    国外失败、国内正常 → 请求地区重探；连续 3 次 → 自动切到 order 的下一个地区
 观测 PROXY→REGION→N-xx 的 now 变化 → 事件时间线
 每 geoCheckMinutes 直连查 ip-api → 出口 IP 变化 → 触发重判
-legacyPort 空闲且未绑定 → replan（接管）
 ```
 
 ## 六、已验证的运行特性
@@ -108,8 +106,7 @@ legacyPort 空闲且未绑定 → replan（接管）
 |---|---|
 | wintun 适配器在快速重启后 ~15s 才能重建 | `Kernel.start()` 在 TUN 启用时轮询 `/configs tun.enable` 最长 35s |
 | 探测首轮与热重载撞车误判 down | 守护 10s 内发现代理失败 → 触发重探 → 自愈（已实测） |
-| `/connections` 空闲时为 `null` | 读取时 `or []` |
-| 猫猫云内核 DoH（cloudflare）直连超时 | 与 ladder 无关（其流量按防环规则直连），不影响节点 |
+| `/connections` 空闲时为 `null` | 读取时按空列表处理 |
 
 ## 七、目录
 

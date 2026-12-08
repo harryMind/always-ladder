@@ -41,3 +41,15 @@ func TestNormalizeInvalid(t *testing.T) {
 		}
 	}
 }
+
+func TestQuickRuleForHostAndScenarios(t *testing.T) {
+	if got, err := QuickRuleForHost("api.openai.com", "AI"); err != nil || got != "DOMAIN-SUFFIX,api.openai.com,AI" {
+		t.Fatalf("QuickRuleForHost domain = %q, %v", got, err)
+	}
+	if got, err := QuickRuleForHost("1.2.3.4", "DIRECT"); err != nil || got != "IP-CIDR,1.2.3.4/32,DIRECT,no-resolve" {
+		t.Fatalf("QuickRuleForHost ipv4 = %q, %v", got, err)
+	}
+	if got, err := QuickRuleForHost("2001:db8::1", "REJECT"); err != nil || got != "IP-CIDR6,2001:db8::1/128,REJECT,no-resolve" {
+		t.Fatalf("QuickRuleForHost ipv6 = %q, %v", got, err)
+	}
+}

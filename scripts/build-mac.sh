@@ -18,8 +18,8 @@ RES_DIR="$APP_DIR/Contents/Resources"
 echo "==> 构建 ladder v${VER} (darwin/${ARCH})"
 mkdir -p "$MACOS_DIR" "$RES_DIR/ui" "$RES_DIR/bin/geodata"
 
-(cd "$GO_DIR" && go test ./...)
-(cd "$GO_DIR" && CGO_ENABLED=0 GOOS=darwin GOARCH="$ARCH" go build -trimpath -ldflags "-s -w" -o "$MACOS_DIR/ladder" ./cmd/ladder)
+(cd "$GO_DIR" && go test -count=1 ./...)
+(cd "$GO_DIR" && CGO_ENABLED=1 GOOS=darwin GOARCH="$ARCH" go build -tags desktop,production -trimpath -ldflags "-s -w" -o "$MACOS_DIR/ladder" ./cmd/ladder)
 chmod +x "$MACOS_DIR/ladder"
 
 cp -R "$ROOT/ui/"* "$RES_DIR/ui/"

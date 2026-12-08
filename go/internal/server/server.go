@@ -218,9 +218,21 @@ func handleAPI(w http.ResponseWriter, r *http.Request, a *app.App, method, path 
 			}
 			if len(cp) > 0 {
 				if tv, ok := cp["tun"]; ok {
+					delete(cp, "tun")
 					b, _ := tv.(bool)
 					a.SetTun(b)
-				} else {
+				}
+				if sv, ok := cp["sysProxy"]; ok {
+					delete(cp, "sysProxy")
+					b, _ := sv.(bool)
+					a.SetSysProxy(b)
+				}
+				if lv, ok := cp["allowLan"]; ok {
+					delete(cp, "allowLan")
+					b, _ := lv.(bool)
+					a.SetAllowLan(b)
+				}
+				if len(cp) > 0 {
 					a.Settings().Update(map[string]any{"kernel": cp})
 				}
 			}
@@ -285,7 +297,16 @@ func handleAPI(w http.ResponseWriter, r *http.Request, a *app.App, method, path 
 		writeJSON(w, 200, map[string]any{"ok": true, "data": res})
 		return
 	case "/probe":
-		scope := util.StrOr(body, "scope", "auto")
+		if sh := util.Str(body, "shell"); sh != "" {
+			res, err := a.ProbeNode(sh)
+			if err != nil {
+				writeJSON(w, 400, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"ok": true, "data": res})
+			return
+		}
+		scope := util.StrOr(body, "scope", "all")
 		a.RequestProbe(scope)
 		a.Event(fmt.Sprintf("手动触发探测（%s）", scope))
 		writeJSON(w, 200, map[string]any{"ok": true})

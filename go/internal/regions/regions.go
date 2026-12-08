@@ -100,7 +100,7 @@ var kwEntries = []kwEntry{
 var (
 	specialRe = regexp.MustCompile(`(?i)直连|家宽|原生| 解锁|流媒体|游戏|专线|_backup|剩余|流量|到期|官网|t.me|有效期|expire|traffic`)
 	infoRe    = regexp.MustCompile(`(?i)剩余|流量|到期|过期|有效期|官网|客服|t\.me|telegram|expire|traffic|重置|套餐|邀请|返利|折扣|群`)
-	multRe    = regexp.MustCompile(`^\s*(\d+(?:\.\d+)?)\s*[xX×倍]`)
+	multRe    = regexp.MustCompile(`(?:^|[\s|_\-\[\(（【])(\d+(?:\.\d+)?)\s*(?:[xX×](?:$|[\s|_\-\]\)）】])|倍)`)
 )
 
 // Name 返回 ISO 对应的中文名；未知时原样返回 ISO。

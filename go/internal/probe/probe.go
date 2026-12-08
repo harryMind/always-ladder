@@ -29,7 +29,7 @@ import (
 
 const (
 	IPAPIURL    = "http://ip-api.com/json/?fields=status,country,countryCode,regionName,city,isp,org,as,proxy,hosting,mobile,query,timezone,offset"
-	IPAPIByIP   = "http://ip-api.com/json/%s?fields=status,country,countryCode,isp,org,as,proxy,hosting,query,timezone,offset"
+	IPAPIByIP   = "http://ip-api.com/json/%s?fields=status,country,countryCode,regionName,city,isp,org,as,proxy,hosting,mobile,query,timezone,offset"
 	CFTraceURL  = "https://www.cloudflare.com/cdn-cgi/trace"
 	CFMetaURL   = "https://speed.cloudflare.com/meta"
 	GoogleProbe = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"
@@ -173,41 +173,82 @@ func NodeAddr(dataDir, subID, name string) (string, int) {
 	return srv, prt
 }
 
-func RiskScore(geo, audit, rep map[string]any) int {
+// ScoreBreakdown 返回纯净度综合分（10~100）及逐项扣分明细。
+func ScoreBreakdown(geo, audit, rep map[string]any) (int, []map[string]any) {
 	s := 100
-	if h, ok := util.Bool(geo, "hosting"); ok && h {
-		s -= 60
+	items := make([]map[string]any, 0, 6)
+
+	if h, ok := util.Bool(geo, "hosting"); ok {
+		if h {
+			s -= 60
+			items = append(items, map[string]any{"key": "hosting", "label": "机房 / 数据中心 IP", "delta": -60, "status": "warn", "detail": "属托管/云服务网络，非家庭宽带"})
+		} else {
+			items = append(items, map[string]any{"key": "hosting", "label": "机房 / 数据中心 IP", "delta": 0, "status": "ok", "detail": "非机房网络（家宽/移动）"})
+		}
+	} else {
+		items = append(items, map[string]any{"key": "hosting", "label": "机房 / 数据中心 IP", "delta": 0, "status": "mut", "detail": "未判定"})
 	}
+
 	geoProxy, hasGeoProxy := util.Bool(geo, "proxy")
+	repProxy := rep != nil && util.BoolOr(rep, "proxy", false)
 	if hasGeoProxy && geoProxy {
 		s -= 30
+		items = append(items, map[string]any{"key": "proxy", "label": "代理 / VPN 标记", "delta": -30, "status": "warn", "detail": "ip-api 标记为公开代理/VPN 出口"})
+	} else if repProxy {
+		s -= 30
+		items = append(items, map[string]any{"key": "proxy", "label": "代理 / VPN 标记", "delta": -30, "status": "warn", "detail": fmt.Sprintf("proxycheck 标记为 %s", util.StrOr(rep, "type", "VPN/代理"))})
+	} else if hasGeoProxy || rep != nil {
+		items = append(items, map[string]any{"key": "proxy", "label": "代理 / VPN 标记", "delta": 0, "status": "ok", "detail": "未命中公开代理/VPN 标记"})
+	} else {
+		items = append(items, map[string]any{"key": "proxy", "label": "代理 / VPN 标记", "delta": 0, "status": "mut", "detail": "未判定"})
 	}
-	if audit != nil {
-		if tz, ok := util.Bool(audit, "tzMismatch"); ok && tz {
-			s -= 10
-		}
-		if util.IntOr(audit, "relayMs", 0) > 120 {
-			s -= 10
-		}
+
+	if rep != nil && util.Str(rep, "type") == "TOR" {
+		s -= 40
+		items = append(items, map[string]any{"key": "tor", "label": "TOR 出口节点", "delta": -40, "status": "bad", "detail": "命中 TOR 匿名出口"})
 	}
+
 	if rep != nil {
-		if util.BoolOr(rep, "proxy", false) && !(hasGeoProxy && geoProxy) {
-			s -= 30
-		}
-		if util.Str(rep, "type") == "TOR" {
-			s -= 40
-		}
 		if r, ok := util.Int(rep, "risk"); ok {
 			if r > 66 {
 				s -= 20
+				items = append(items, map[string]any{"key": "extRisk", "label": "外部风险情报 (proxycheck)", "delta": -20, "status": "bad", "detail": fmt.Sprintf("风险值 %d/100（高危 >66）", r)})
 			} else if r >= 34 {
 				s -= 10
+				items = append(items, map[string]any{"key": "extRisk", "label": "外部风险情报 (proxycheck)", "delta": -10, "status": "warn", "detail": fmt.Sprintf("风险值 %d/100（偏高 34–66）", r)})
+			} else {
+				items = append(items, map[string]any{"key": "extRisk", "label": "外部风险情报 (proxycheck)", "delta": 0, "status": "ok", "detail": fmt.Sprintf("风险值 %d/100（低风险）", r)})
 			}
 		}
 	}
+
+	if audit != nil {
+		if tz, ok := util.Bool(audit, "tzMismatch"); ok {
+			if tz {
+				s -= 10
+				items = append(items, map[string]any{"key": "tz", "label": "IP 时区 ↔ 系统时区", "delta": -10, "status": "warn", "detail": "IP 时区与本机时区不一致"})
+			} else {
+				items = append(items, map[string]any{"key": "tz", "label": "IP 时区 ↔ 系统时区", "delta": 0, "status": "ok", "detail": "时区一致"})
+			}
+		}
+		if relay, ok := util.Int(audit, "relayMs"); ok {
+			if relay > 120 {
+				s -= 10
+				items = append(items, map[string]any{"key": "relay", "label": "中转延迟特征", "delta": -10, "status": "warn", "detail": fmt.Sprintf("中转段 %d ms（>120ms）", relay)})
+			} else {
+				items = append(items, map[string]any{"key": "relay", "label": "中转延迟特征", "delta": 0, "status": "ok", "detail": fmt.Sprintf("中转段 %d ms（正常）", relay)})
+			}
+		}
+	}
+
 	if s < 10 {
 		s = 10
 	}
+	return s, items
+}
+
+func RiskScore(geo, audit, rep map[string]any) int {
+	s, _ := ScoreBreakdown(geo, audit, rep)
 	return s
 }
 
@@ -360,6 +401,7 @@ type Probe struct {
 	regionGetter func() string
 
 	mu          sync.RWMutex
+	probePortMu sync.Mutex
 	Profiles    map[string]map[string]any
 	GeoCache    map[string]map[string]any
 	geoIPCache  map[string]geoIPCacheEntry
@@ -631,84 +673,7 @@ func (p *Probe) ProfileNode(node policy.Node, full bool) map[string]any {
 	p.History.Add(shell, lat, now)
 
 	if full {
-		port := p.Settings.KernelInt("probePort", 7898)
-		if !p.Kernel.SelectProbe(shell) {
-			prof["lastError"] = "probe select failed"
-			p.mu.Lock()
-			p.Profiles[shell] = prof
-			p.mu.Unlock()
-			return prof
-		}
-		geo := p.GeoLookup(port)
-		if geo != nil {
-			ip := util.Str(geo, "exitIp")
-			if ip != "" && geo["hosting"] == nil {
-				p.mu.RLock()
-				cached := p.GeoCache[ip]
-				p.mu.RUnlock()
-				for k, v := range cached {
-					if v != nil {
-						geo[k] = v
-					}
-				}
-			}
-			if ip != "" {
-				gc := map[string]any{}
-				for _, k := range []string{"country", "countryCode", "regionName", "city", "isp", "org", "as", "proxy", "hosting", "mobile", "timezone", "offset"} {
-					gc[k] = geo[k]
-				}
-				p.mu.Lock()
-				p.GeoCache[ip] = gc
-				p.mu.Unlock()
-			}
-			for _, k := range []string{"exitIp", "country", "countryCode", "regionName", "city", "isp", "org", "as", "proxy", "hosting", "mobile", "timezone", "offset"} {
-				prof[k] = geo[k]
-			}
-			audit := ExitAudit(port)
-			if audit != nil {
-				for _, k := range []string{"cfTcpRtt", "fetchMs", "relayMs", "ipTimezone", "ipOffset", "deviceOffset", "tzMismatch", "cfColo", "auditAt"} {
-					prof[k] = audit[k]
-				}
-				if util.Str(prof, "timezone") == "" {
-					prof["timezone"] = audit["ipTimezone"]
-				}
-				if prof["offset"] == nil {
-					prof["offset"] = audit["ipOffset"]
-				}
-				if prof["tzMismatch"] == nil {
-					if off, ok := util.Int(prof, "offset"); ok {
-						prof["tzMismatch"] = off != DeviceUTCOffset()
-					}
-				}
-			}
-			if audit != nil && audit["relayMs"] != nil {
-				prof["relayVia"] = "cf-meta"
-			}
-			if prof["relayMs"] == nil {
-				srv, prt := NodeAddr(p.DataDir, node.Sub, node.Name)
-				if r := TCPRTTMS(srv, prt, 5*time.Second); r != nil {
-					prof["relayMs"] = *r
-					prof["relayVia"] = "tcp-node"
-				}
-			}
-			rep := p.Reputation(util.Str(prof, "exitIp"))
-			if rep != nil {
-				prof["repProxy"] = rep["proxy"]
-				prof["repType"] = rep["type"]
-				prof["repRisk"] = rep["risk"]
-				prof["repProvider"] = rep["provider"]
-				prof["repAt"] = time.Now().Unix()
-			}
-			prof["riskScore"] = RiskScore(geo, audit, rep)
-		}
-		st, _, _ := Fetch(GoogleProbe, port, "POST", 8*time.Second, []byte("{}"), nil)
-		prof["google"] = ClassifyAI(st)
-		st, _, _ = Fetch(CodexProbe, port, "GET", 8*time.Second, nil, nil)
-		prof["codex"] = ClassifyAI(st)
-		st, _, _ = Fetch(ClaudeProbe, port, "GET", 8*time.Second, nil, nil)
-		prof["claude"] = ClassifyAI(st)
-		prof["aiCheckedAt"] = now
-		delete(prof, "lastError")
+		p.probePurityLocked(node, prof, now)
 	}
 
 	p.mu.Lock()
@@ -717,6 +682,92 @@ func (p *Probe) ProfileNode(node policy.Node, full bool) map[string]any {
 		p.dirty++
 	}
 	p.mu.Unlock()
+	return prof
+}
+
+// probePurityLocked 经探测口 7898（proxy: PROBE）获取节点真实出口画像与纯净度评分（直连/代理模式均可用）。
+func (p *Probe) probePurityLocked(node policy.Node, prof map[string]any, now int64) {
+	port := p.Settings.KernelInt("probePort", 7898)
+	p.probePortMu.Lock()
+	if !p.Kernel.SelectProbe(node.Shell) {
+		p.probePortMu.Unlock()
+		prof["lastError"] = "probe select failed"
+		return
+	}
+	geo := p.GeoLookup(port)
+	var audit map[string]any
+	if geo != nil {
+		audit = ExitAudit(port)
+	}
+	p.probePortMu.Unlock()
+
+	if geo != nil {
+		ip := util.Str(geo, "exitIp")
+		if ip != "" && geo["hosting"] == nil {
+			p.mu.RLock()
+			cached := p.GeoCache[ip]
+			p.mu.RUnlock()
+			for k, v := range cached {
+				if v != nil {
+					geo[k] = v
+				}
+			}
+		}
+		if ip != "" {
+			gc := map[string]any{}
+			for _, k := range []string{"country", "countryCode", "regionName", "city", "isp", "org", "as", "proxy", "hosting", "mobile", "timezone", "offset"} {
+				gc[k] = geo[k]
+			}
+			p.mu.Lock()
+			p.GeoCache[ip] = gc
+			p.mu.Unlock()
+		}
+		for _, k := range []string{"exitIp", "country", "countryCode", "regionName", "city", "isp", "org", "as", "proxy", "hosting", "mobile", "timezone", "offset"} {
+			prof[k] = geo[k]
+		}
+		if audit != nil {
+			for _, k := range []string{"cfTcpRtt", "fetchMs", "relayMs", "ipTimezone", "ipOffset", "deviceOffset", "tzMismatch", "cfColo", "auditAt"} {
+				prof[k] = audit[k]
+			}
+			if util.Str(prof, "timezone") == "" {
+				prof["timezone"] = audit["ipTimezone"]
+			}
+			if prof["offset"] == nil {
+				prof["offset"] = audit["ipOffset"]
+			}
+		}
+		if prof["tzMismatch"] == nil {
+			if off, ok := util.Int(prof, "offset"); ok {
+				prof["tzMismatch"] = off != DeviceUTCOffset()
+			}
+		}
+		if audit != nil && audit["relayMs"] != nil {
+			prof["relayVia"] = "cf-meta"
+		}
+		if prof["relayMs"] == nil {
+			srv, prt := NodeAddr(p.DataDir, node.Sub, node.Name)
+			if r := TCPRTTMS(srv, prt, 5*time.Second); r != nil {
+				prof["relayMs"] = *r
+				prof["relayVia"] = "tcp-node"
+			}
+		}
+		audForScore := map[string]any{}
+		if prof["tzMismatch"] != nil {
+			audForScore["tzMismatch"] = prof["tzMismatch"]
+		}
+		if prof["relayMs"] != nil {
+			audForScore["relayMs"] = prof["relayMs"]
+		}
+		prof["riskScore"] = RiskScore(geo, audForScore, nil)
+		prof["purityCheckedAt"] = now
+		delete(prof, "lastError")
+	}
+}
+
+// ProbeSingle 同步单节点测试：测延迟 + 出口纯净度与评分，立即落盘并返回画像。
+func (p *Probe) ProbeSingle(node policy.Node) map[string]any {
+	prof := p.ProfileNode(node, true)
+	p.Save()
 	return prof
 }
 
@@ -814,14 +865,6 @@ func (p *Probe) RunCycle(scope string, stopCh chan struct{}) {
 		p.mu.Unlock()
 		return
 	}
-	mode := util.Str(p.Kernel.TunState(), "mode")
-	if mode == "" {
-		mode = p.Settings.KernelStr("mode", "rule")
-	}
-	if mode == "direct" {
-		log.Printf("INFO ladder.probe: 代理已关闭（直连模式），跳过本轮探测")
-		return
-	}
 	selected := ""
 	if p.regionGetter != nil {
 		selected = strings.ToUpper(p.regionGetter())
@@ -831,36 +874,87 @@ func (p *Probe) RunCycle(scope string, stopCh chan struct{}) {
 	cycles := p.Cycles
 	p.mu.Unlock()
 
-	now := time.Now().Unix()
-	nFull := 0
-	for i, node := range nodes {
+	// 阶段 1：并发测全部节点延迟（直连/代理模式均可用，迅速筛出可用节点）
+	const maxConc = 6
+	sem := make(chan struct{}, maxConc)
+	var wg sync.WaitGroup
+	var done int
+	for _, nd := range nodes {
 		select {
 		case <-stopCh:
-			return
+			break
 		default:
 		}
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(node policy.Node) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			select {
+			case <-stopCh:
+				return
+			default:
+			}
+			p.ProfileNode(node, false)
+			p.mu.Lock()
+			done++
+			p.Progress = fmt.Sprintf("延迟 %d/%d %s", done, len(nodes), node.Name)
+			p.mu.Unlock()
+		}(nd)
+	}
+	wg.Wait()
+
+	// 阶段 2：对存活节点经探测口 7898 测出口纯净度与评分（直连模式同样走节点出站）
+	var purityTargets []policy.Node
+	for _, node := range nodes {
 		prof := p.GetProfile(node.Shell)
+		if !util.BoolOr(prof, "alive", false) {
+			continue
+		}
 		iso := strings.ToUpper(util.Str(prof, "countryCode"))
 		if iso == "" {
 			iso, _ = regions.Classify(node.Name)
 			iso = strings.ToUpper(iso)
 		}
-		never := util.IntOr(prof, "aiCheckedAt", 0) == 0
-		noExit := util.Str(prof, "exitIp") == "" && (now-int64(util.IntOr(prof, "checkedAt", 0)) > 900)
-		doFull := scope == "all" || never || noExit ||
+		never := util.IntOr(prof, "purityCheckedAt", 0) == 0 || util.Str(prof, "exitIp") == ""
+		doPurity := scope == "all" || scope == "delay" || never ||
 			(scope == "region" && iso != "" && iso == selected) ||
 			(scope == "auto" && ((iso != "" && iso == selected) || cycles%3 == 1))
-		if doFull {
-			nFull++
-		}
-		p.mu.Lock()
-		p.Progress = fmt.Sprintf("%d/%d %s", i+1, len(nodes), node.Name)
-		p.mu.Unlock()
-		p.ProfileNode(node, doFull)
-		if doFull {
-			time.Sleep(1500 * time.Millisecond)
+		if doPurity {
+			purityTargets = append(purityTargets, node)
 		}
 	}
+
+	for i, node := range purityTargets {
+		select {
+		case <-stopCh:
+			return
+		default:
+		}
+		p.mu.Lock()
+		p.Progress = fmt.Sprintf("纯净度 %d/%d %s", i+1, len(purityTargets), node.Name)
+		p.mu.Unlock()
+
+		prev := p.GetProfile(node.Shell)
+		before := classSig(prev)
+		prof := map[string]any{}
+		for k, v := range prev {
+			prof[k] = v
+		}
+		p.probePurityLocked(node, prof, time.Now().Unix())
+		p.mu.Lock()
+		p.Profiles[node.Shell] = prof
+		if before != classSig(prof) {
+			p.dirty++
+		}
+		p.mu.Unlock()
+
+		if (i+1)%8 == 0 {
+			p.Save()
+		}
+		time.Sleep(1100 * time.Millisecond)
+	}
+
 	p.Save()
 	p.mu.Lock()
 	changed := p.dirty > 0
@@ -869,7 +963,7 @@ func (p *Probe) RunCycle(scope string, stopCh chan struct{}) {
 	if changed && p.onChange != nil {
 		p.onChange()
 	}
-	log.Printf("INFO ladder.probe: 探测完成（%s）：共 %d 个节点，全量 %d 个", scope, len(nodes), nFull)
+	log.Printf("INFO ladder.probe: 探测完成（%s）：共 %d 个节点，纯净度画像 %d 个", scope, len(nodes), len(purityTargets))
 }
 
 func (p *Probe) Status() map[string]any {
