@@ -1,0 +1,37 @@
+{
+  "query": "网页设计的有点卡呀，请重新设计一下网页布局与代码！！",
+  "signature": {
+    "ground": null,
+    "typeVoice": null,
+    "imageWorld": null,
+    "layoutLogic": null,
+    "colorStrategy": null,
+    "motionVoice": "still"
+  },
+  "why": {
+    "ground": "query 没给这一维的信号 —— 由你按内容定",
+    "typeVoice": "query 没给这一维的信号 —— 由你按内容定",
+    "imageWorld": "query 没给这一维的信号 —— 由你按内容定",
+    "layoutLogic": "query 没给这一维的信号 —— 由你按内容定",
+    "colorStrategy": "query 没给这一维的信号 —— 由你按内容定",
+    "motionVoice": "你指定的"
+  },
+  "open": [
+    "ground",
+    "typeVoice",
+    "imageWorld",
+    "layoutLogic",
+    "colorStrategy"
+  ],
+  "divergence": {
+    "vsRecent": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "min": 0,
+    "require": 3
+  }
+}

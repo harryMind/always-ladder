@@ -1,0 +1,15 @@
+# 运行时数据：订阅链接（含 token）、内核 secret、节点画像、日志、mihomo home
+data/
+
+# 升级/卸载前的 data 备份（含订阅 token 与内核 secret，切勿提交）
+backup-data-*/
+
+# 官方发行二进制：mihomo.exe + geodata（约 100MB），按 README 自行下载放置
+bin/
+
+# 构建产物
+dist/
+build/
+
+# UI 设计迭代产物（截图 / 中间文件）
+ui-design-runs/
