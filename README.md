@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/logo.png" alt="ladder logo" width="96" height="96" />
+
 # ladder
 
 **跨平台原生桌面代理编排与出口纯净度工作台**
@@ -12,6 +14,10 @@
 
 纯 **Go 后端 + Wails v2 原生前端 + 自持 `mihomo` 内核**，零 Python / Node 运行时依赖。<br/>
 专注 **多格式订阅导入 → 延迟/纯净度实测画像 → 近 1 小时稳定性智能选节点 → 分场景多出口分流 → 后台熔断守护**。
+
+<br/>
+
+<img src="assets/poster.jpg" alt="ladder promotional poster" width="100%" />
 
 </div>
 

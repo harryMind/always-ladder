@@ -32,6 +32,10 @@ func NewHandler(a *app.App) http.Handler {
 				return
 			}
 			if path == "/favicon.ico" {
+				if _, err := os.Stat(filepath.Join(uiDir, "logo.png")); err == nil {
+					serveStatic(w, uiDir, "logo.png")
+					return
+				}
 				w.Header().Set("Content-Type", "image/svg+xml")
 				w.Header().Set("Cache-Control", "no-store")
 				w.WriteHeader(http.StatusOK)
@@ -111,12 +115,20 @@ func serveStatic(w http.ResponseWriter, uiDir, rel string) {
 		return
 	}
 	ctype := "application/octet-stream"
-	if strings.HasSuffix(strings.ToLower(absTarget), ".html") {
+	lower := strings.ToLower(absTarget)
+	switch {
+	case strings.HasSuffix(lower, ".html"):
 		ctype = "text/html; charset=utf-8"
-	} else if strings.HasSuffix(strings.ToLower(absTarget), ".css") {
+	case strings.HasSuffix(lower, ".css"):
 		ctype = "text/css; charset=utf-8"
-	} else if strings.HasSuffix(strings.ToLower(absTarget), ".js") {
+	case strings.HasSuffix(lower, ".js"):
 		ctype = "application/javascript; charset=utf-8"
+	case strings.HasSuffix(lower, ".png"):
+		ctype = "image/png"
+	case strings.HasSuffix(lower, ".svg"):
+		ctype = "image/svg+xml"
+	case strings.HasSuffix(lower, ".ico"):
+		ctype = "image/x-icon"
 	}
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "no-store")

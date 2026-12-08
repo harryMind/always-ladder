@@ -40,6 +40,22 @@ elif [ "${DOWNLOAD_MIHOMO:-0}" = "1" ]; then
   chmod +x "$RES_DIR/bin/mihomo"
 fi
 
+# 生成 macOS AppIcon.icns（若本机有 sips + iconutil 且存在 assets/logo.png）
+ICON_KEY=""
+if [ -f "$ROOT/assets/logo.png" ] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+  ICONSET="$STAGE/AppIcon.iconset"
+  mkdir -p "$ICONSET"
+  for sz in 16 32 128 256 512; do
+    sips -z "$sz" "$sz" "$ROOT/assets/logo.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+    sz2=$((sz * 2))
+    sips -z "$sz2" "$sz2" "$ROOT/assets/logo.png" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$RES_DIR/AppIcon.icns"
+  rm -rf "$ICONSET"
+  ICON_KEY="  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>"
+fi
+
 cat > "$APP_DIR/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -57,6 +73,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
   <string>${VER}</string>
   <key>CFBundleExecutable</key>
   <string>ladder</string>
+${ICON_KEY}
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>LSMinimumSystemVersion</key>

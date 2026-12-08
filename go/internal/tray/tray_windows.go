@@ -3,13 +3,19 @@
 package tray
 
 import (
+	"bytes"
+	_ "embed"
 	"encoding/binary"
+	"image/png"
 	"runtime"
 	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
 )
+
+//go:embed icon_base.png
+var trayBasePNG []byte
 
 const (
 	wmNull          = 0x0000
@@ -434,7 +440,8 @@ func trayWndProc(hwnd uintptr, msgID uint32, wParam, lParam uintptr) uintptr {
 	return r
 }
 
-// makeTrayIcon 在内存中绘制 32x32 ARGB 托盘图标（无需外部 .ico 文件），开启为蓝青高亮，关闭为灰暗。
+// makeTrayIcon 基于内嵌的 32x32 品牌 logo 构造 Win32 托盘 HICON：
+// 开启时全彩高亮并叠加右下角绿点，关闭（直连）时微降饱和度并叠加灰点。
 func makeTrayIcon(active bool) uintptr {
 	const w, h = 32, 32
 	const hdrSize = 40
@@ -442,7 +449,6 @@ func makeTrayIcon(active bool) uintptr {
 	const andSize = (w / 8) * h
 	buf := make([]byte, hdrSize+xorSize+andSize)
 
-	// BITMAPINFOHEADER
 	binary.LittleEndian.PutUint32(buf[0:4], hdrSize)
 	binary.LittleEndian.PutUint32(buf[4:8], w)
 	binary.LittleEndian.PutUint32(buf[8:12], h*2) // XOR + AND 高度之和
@@ -450,20 +456,11 @@ func makeTrayIcon(active bool) uintptr {
 	binary.LittleEndian.PutUint16(buf[14:16], 32) // 32bpp BGRA
 	binary.LittleEndian.PutUint32(buf[20:24], xorSize+andSize)
 
-	// 背景圆角方块 + 斜上箭头（与 faviconSVG 视觉一致）
-	bgR, bgG, bgB := byte(24), byte(32), byte(44)
-	fgR, fgG, fgB := byte(140), byte(152), byte(168)
-	if active {
-		bgR, bgG, bgB = 14, 116, 204
-		fgR, fgG, fgB = 255, 255, 255
-	}
-
 	setPx := func(x, y int, r, g, b, a byte) {
 		if x < 0 || x >= w || y < 0 || y >= h {
 			return
 		}
-		// DIB 是自底向上存储
-		row := h - 1 - y
+		row := h - 1 - y // DIB 自底向上
 		off := hdrSize + (row*w+x)*4
 		buf[off+0] = b
 		buf[off+1] = g
@@ -471,49 +468,42 @@ func makeTrayIcon(active bool) uintptr {
 		buf[off+3] = a
 	}
 
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			// 圆角半径 6
-			inRect := true
-			cx, cy := -1, -1
-			if x < 6 && y < 6 {
-				cx, cy = 6, 6
-			} else if x >= w-6 && y < 6 {
-				cx, cy = w-7, 6
-			} else if x < 6 && y >= h-6 {
-				cx, cy = 6, h-7
-			} else if x >= w-6 && y >= h-6 {
-				cx, cy = w-7, h-7
-			}
-			if cx >= 0 {
-				dx, dy := x-cx, y-cy
-				if dx*dx+dy*dy > 36 {
-					inRect = false
+	if img, err := png.Decode(bytes.NewReader(trayBasePNG)); err == nil {
+		b := img.Bounds()
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				sx := b.Min.X + x*b.Dx()/w
+				sy := b.Min.Y + y*b.Dy()/h
+				rr, gg, bb, aa := img.At(sx, sy).RGBA()
+				r, g, bl, a := byte(rr>>8), byte(gg>>8), byte(bb>>8), byte(aa>>8)
+				if !active && a > 0 {
+					// 代理关闭时降低饱和度与亮度，一眼区分状态
+					luma := byte((int(r)*30 + int(g)*59 + int(bl)*11) / 100)
+					r = byte((int(r)*3 + int(luma)*7) / 10 * 78 / 100)
+					g = byte((int(g)*3 + int(luma)*7) / 10 * 78 / 100)
+					bl = byte((int(bl)*3 + int(luma)*7) / 10 * 78 / 100)
 				}
-			}
-			if inRect {
-				setPx(x, y, bgR, bgG, bgB, 255)
+				setPx(x, y, r, g, bl, a)
 			}
 		}
 	}
 
-	// 绘制斜向上箭头：从 (7,24) -> (24,7) + 顶边 (13..24, 7..9) + 右边 (22..24, 7..18)
-	for i := 0; i <= 17; i++ {
-		px, py := 7+i, 24-i
-		for dy := -1; dy <= 1; dy++ {
-			for dx := -1; dx <= 1; dx++ {
-				setPx(px+dx, py+dy, fgR, fgG, fgB, 255)
+	// 右下角状态指示点（绿=代理开启，灰=直连关闭）
+	dotR, dotG, dotB := byte(148), byte(163), byte(184)
+	if active {
+		dotR, dotG, dotB = 34, 211, 138
+	}
+	cx, cy := 25, 25
+	for dy := -5; dy <= 5; dy++ {
+		for dx := -5; dx <= 5; dx++ {
+			d2 := dx*dx + dy*dy
+			if d2 <= 25 {
+				if d2 > 16 {
+					setPx(cx+dx, cy+dy, 11, 18, 32, 255) // 深色描边增强辨识度
+				} else {
+					setPx(cx+dx, cy+dy, dotR, dotG, dotB, 255)
+				}
 			}
-		}
-	}
-	for x := 13; x <= 25; x++ {
-		for y := 6; y <= 9; y++ {
-			setPx(x, y, fgR, fgG, fgB, 255)
-		}
-	}
-	for y := 6; y <= 18; y++ {
-		for x := 22; x <= 25; x++ {
-			setPx(x, y, fgR, fgG, fgB, 255)
 		}
 	}
 
