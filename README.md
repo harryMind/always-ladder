@@ -98,6 +98,8 @@ flowchart LR
 - **Windows**：从 [Releases](https://github.com/harryMind/always-ladder/releases) 下载 `ladder-setup-<version>.exe` 安装包，按向导安装并启动（无需管理员权限，自带 `mihomo` 内核与 GeoData）。
 - **macOS**：下载对应架构（Apple Silicon `arm64` / Intel `amd64`）的 `.dmg` 或 `.tar.gz`，拖入「应用程序」运行。
 
+**Windows 旧版升级提示**　如果下载完成后提示「启动安装器失败：`'method' object is not iterable`」，请从托盘退出旧版，手动运行 [v0.4.0 完整安装包 `ladder-setup-0.4.0.exe`](https://github.com/harryMind/always-ladder/releases/download/v0.4.0/ladder-setup-0.4.0.exe)。选择原安装目录即可保留 `data/` 中的订阅和设置。安装完成后，从该目录启动 `ladder.exe` 并确认版本为 0.4.0。如果任务栏固定的是旧版 `ladder-desktop.exe`，请重新固定新版。
+
 ### 2. 导入订阅与连接
 1. 打开侧栏 **「订阅」**，选择导入方式：
    - **链接订阅**：粘贴 Clash YAML 或 Base64 订阅链接（自动预检并读取流量/到期信息）；
